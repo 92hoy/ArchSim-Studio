@@ -109,8 +109,8 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
 
     // Guide banner visible on first entry and persisted on dismiss
     const banner = screen.getByTestId('guide-banner');
-    expect(banner.textContent).toContain('1. 프리셋 선택');
-    expect(banner.textContent).toContain('3. AI 자동 개선으로 전/후 비교');
+    expect(banner.textContent).toContain('질문을 하나 눌러');
+    expect(banner.textContent).toContain('작동 원리');
 
     await user.click(screen.getByTestId('guide-banner-close'));
     expect(screen.queryByTestId('guide-banner')).toBeNull();
@@ -175,7 +175,9 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     // Advanced Settings accordion starts collapsed
     const advToggle = screen.getByTestId('inspector-advanced-toggle');
     expect(advToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByTestId('inspector-tier-select')).toBeNull();
+    expect(screen.queryByTestId('inspector-advanced-content')).toBeNull();
+    // Size controls are used often, so they stay outside the accordion
+    expect(screen.getByTestId('inspector-tier-select')).toBeTruthy();
 
     // Expand Advanced Settings
     await user.click(advToggle);
@@ -404,7 +406,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => responses[idx++]!);
 
     render(<App />);
-    const input = screen.getByLabelText('아키텍처 설명 프롬프트');
+    const input = screen.getByLabelText('만들 서비스 설명');
     await user.type(input, '고트래픽 실시간 결제 파이프라인 설계');
 
     // 503 error
@@ -428,6 +430,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     });
 
     // Local preset switching & simulation still work seamlessly
+    await user.click(screen.getByTestId('design-menu-trigger'));
     await user.click(screen.getByTestId('preset-url-shortener'));
     expect(screen.getByTestId('kpi-spof').textContent).toContain('0개');
   });
@@ -455,17 +458,19 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     };
 
     let callNum = 0;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).startsWith('https://api.github.com/')) return jsonResponse({}, 403);
       callNum += 1;
       return jsonResponse(callNum === 1 ? emptyPayload : mockReport);
     });
 
     render(<App />);
+    await user.click(screen.getByTestId('ai-menu-trigger'));
     await user.click(screen.getByTestId('open-eval-modal'));
 
     // Empty state + trust principles (F-11: factual empty state only)
     const empty = await screen.findByTestId('eval-empty');
-    expect(empty.textContent).toContain('아직 업로드된 Eval 리포트가 없습니다');
+    expect(empty.textContent).toContain('서버에 올라온 상세 점수가 아직 없습니다');
     expect(empty.textContent).not.toContain('GitHub Actions');
     const panel = screen.getByTestId('eval-trust-panel');
     expect(panel.textContent).toContain('Fail-Closed');
@@ -489,6 +494,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse({ snapshots: [] }));
 
     render(<App />);
+    await user.click(screen.getByTestId('link-menu-trigger'));
     await user.click(screen.getByTestId('open-mcp-modal'));
     const modal = screen.getByTestId('mcp-modal');
     expect(within(modal).getByTestId('mcp-endpoint').textContent).toBe(`${window.location.origin}/mcp`);
@@ -499,6 +505,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     expect(screen.queryByTestId('mcp-modal')).toBeNull();
 
     // Snapshot save/load modal remains accessible
+    await user.click(screen.getByTestId('design-menu-trigger'));
     await user.click(screen.getByTestId('open-snapshot-modal'));
     expect(screen.getByTestId('snapshot-modal')).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -579,6 +586,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     await user.click(screen.getByTestId('hitl-approve-btn'));
 
     // While approve is in-flight, user switches canvas to url-shortener (5 nodes, has url-db, no order-db)
+    await user.click(screen.getByTestId('design-menu-trigger'));
     await user.click(screen.getByTestId('preset-url-shortener'));
     expect(screen.getByTestId('arch-node-url-db')).toBeTruthy();
 
@@ -685,13 +693,69 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     const base = simulate(preset.spec, preset.workload);
 
     const { rerender } = render(
-      <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS - 1 }} onSelectNode={() => {}} />,
+      <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS - 1 }} onSelectNode={() => {}} onOpenMetric={() => {}} />,
     );
     expect(screen.getByTestId('kpi-p95').className).not.toContain('border-amber-500');
 
     rerender(
-      <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS }} onSelectNode={() => {}} />,
+      <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS }} onSelectNode={() => {}} onOpenMetric={() => {}} />,
     );
     expect(screen.getByTestId('kpi-p95').className).toContain('border-amber-500');
+  });
+
+  it('answers a what-if question from the simulator and restores the previous state', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const availability = screen.getByTestId('kpi-availability').textContent;
+    const preset = PRESETS['commerce-500k'];
+
+    await user.click(screen.getByTestId('experiment-db-down'));
+    const answer = screen.getByTestId('experiment-answer');
+    expect(answer.getAttribute('data-verdict')).toBe('down');
+    expect(screen.getByTestId('arch-node-order-db').getAttribute('data-killed')).toBe('true');
+    expect(simulate(preset.spec, preset.workload, { killed: ['order-db'] }).syncAlive).toBe(false);
+
+    await user.click(screen.getByTestId('experiment-restore'));
+    expect(screen.queryByTestId('experiment-answer')).toBeNull();
+    expect(screen.getByTestId('kpi-availability').textContent).toBe(availability);
+  });
+
+  it('keeps the KRR Pulse link visible in the header and on the MQ node without any click', () => {
+    render(<App />);
+    for (const id of ['krr-pulse-header', 'krr-pulse-node-order-mq']) {
+      const link = screen.getByTestId(id);
+      expect(link.getAttribute('href')).toBe(KRR_PULSE_URL);
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+  });
+
+  it('adds a node through the sheet and undoes it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const count = () => document.querySelectorAll('[data-testid^="arch-node-"][data-node-type]').length;
+    const before = count();
+    expect((screen.getByTestId('canvas-undo') as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByTestId('canvas-add-node'));
+    await user.click(screen.getByTestId('add-type-cache'));
+    await user.click(screen.getByTestId('add-node-submit'));
+    expect(screen.queryByTestId('add-node-sheet')).toBeNull();
+    expect(count()).toBe(before + 1);
+    await user.click(screen.getByTestId('canvas-undo'));
+    expect(count()).toBe(before);
+  });
+
+  it('calls the MCP endpoint with the current design from the MCP sheet', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse({ jsonrpc: '2.0', id: 1, result: { structuredContent: { p95Ms: 42 } } }),
+    );
+    render(<App />);
+    await user.click(screen.getByTestId('link-menu-trigger'));
+    await user.click(screen.getByTestId('open-mcp-modal'));
+    await user.click(screen.getByTestId('mcp-try'));
+    expect((await screen.findByTestId('mcp-result')).textContent).toContain('42');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
+    expect(body.params.name).toBe('simulate_architecture');
+    expect(body.params.arguments.spec.nodes.length).toBe(PRESETS['commerce-500k'].spec.nodes.length);
   });
 });

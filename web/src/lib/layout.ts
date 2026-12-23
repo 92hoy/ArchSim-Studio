@@ -8,9 +8,9 @@ export type LayoutDirection = 'LR' | 'TB';
 
 export const NODE_WIDTH = 248;
 export const NODE_HEIGHT = 96;
-export const DAGRE_RANKSEP_LR = 124;
+export const DAGRE_RANKSEP_LR = 76;
 export const DAGRE_NODESEP_LR = 84;
-export const DAGRE_RANKSEP_TB = 120;
+export const DAGRE_RANKSEP_TB = 72;
 export const DAGRE_NODESEP_TB = 82;
 export const CANVAS_MIN_ZOOM = 0.35;
 export const CANVAS_MAX_ZOOM = 1.6;
@@ -24,67 +24,20 @@ export interface ViewportInsets {
 }
 
 export interface NodeVisualStyle {
-  accentHex: string;
-  badgeClass: string;
-  borderClass: string;
+  /** 흰 카드 위 아이콘 배경과 글자색 */
   iconBgClass: string;
 }
 
 export const NODE_STYLES: Record<NodeType, NodeVisualStyle> = {
-  client: {
-    accentHex: '#38bdf8',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-    borderClass: 'border-sky-500/40',
-    iconBgClass: 'bg-sky-500/15 text-sky-300',
-  },
-  cdn: {
-    accentHex: '#2dd4bf',
-    badgeClass: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
-    borderClass: 'border-teal-500/40',
-    iconBgClass: 'bg-teal-500/15 text-teal-300',
-  },
-  lb: {
-    accentHex: '#60a5fa',
-    badgeClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
-    borderClass: 'border-blue-500/40',
-    iconBgClass: 'bg-blue-500/15 text-blue-300',
-  },
-  api: {
-    accentHex: '#34d399',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    borderClass: 'border-emerald-500/40',
-    iconBgClass: 'bg-emerald-500/15 text-emerald-300',
-  },
-  cache: {
-    accentHex: '#fbbf24',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    borderClass: 'border-amber-500/40',
-    iconBgClass: 'bg-amber-500/15 text-amber-300',
-  },
-  mq: {
-    accentHex: '#fb923c',
-    badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
-    borderClass: 'border-orange-500/40',
-    iconBgClass: 'bg-orange-500/15 text-orange-300',
-  },
-  worker: {
-    accentHex: '#a3e635',
-    badgeClass: 'bg-lime-500/15 text-lime-300 border-lime-500/30',
-    borderClass: 'border-lime-500/40',
-    iconBgClass: 'bg-lime-500/15 text-lime-300',
-  },
-  db: {
-    accentHex: '#fb7185',
-    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    borderClass: 'border-rose-500/40',
-    iconBgClass: 'bg-rose-500/15 text-rose-300',
-  },
-  storage: {
-    accentHex: '#94a3b8',
-    badgeClass: 'bg-slate-500/20 text-slate-200 border-slate-400/30',
-    borderClass: 'border-slate-500/40',
-    iconBgClass: 'bg-slate-500/20 text-slate-200',
-  },
+  client: { iconBgClass: 'bg-ink text-paper' },
+  cdn: { iconBgClass: 'bg-teal-700 text-white' },
+  lb: { iconBgClass: 'bg-blue-700 text-white' },
+  api: { iconBgClass: 'bg-indigo-700 text-white' },
+  cache: { iconBgClass: 'bg-amber-700 text-white' },
+  mq: { iconBgClass: 'bg-orange-700 text-white' },
+  worker: { iconBgClass: 'bg-lime-800 text-white' },
+  db: { iconBgClass: 'bg-fuchsia-800 text-white' },
+  storage: { iconBgClass: 'bg-slate-700 text-white' },
 };
 
 export type ZoomTier = 'compact-lg' | 'compact-md' | 'detailed';
@@ -126,13 +79,13 @@ export interface LayoutPosition {
  */
 export function chooseLayoutDirection(canvasWidth: number, canvasHeight: number): LayoutDirection {
   if (canvasWidth <= 0 || canvasHeight <= 0) return 'LR';
-  if (canvasWidth < 720 || canvasHeight > canvasWidth * 1.05) return 'TB';
+  if (canvasWidth < 720 || canvasHeight > canvasWidth * 0.8) return 'TB';
   return 'LR';
 }
 
 /**
  * Computes deterministic LR or TB positions for an ArchSpec using @dagrejs/dagre v3.
- * Enforces ranksep >= 120 and nodesep >= 80 to guarantee zero node/label collisions.
+ * Ranks sit close together so the fitted zoom keeps card text readable; nodesep stays >= 80.
  */
 export function computeDagreLayout(
   spec: ArchSpec,
@@ -219,11 +172,14 @@ export function computeStableTranslateExtent(
   if (canvasWidth <= 0 || canvasHeight <= 0 || viewport.zoom <= 0) return base;
   const left = -viewport.x / viewport.zoom;
   const top = -viewport.y / viewport.zoom;
+  // Slack around the screen: without it a fully fitted diagram cannot be panned at all.
+  const slackX = (canvasWidth * 0.3) / viewport.zoom;
+  const slackY = (canvasHeight * 0.3) / viewport.zoom;
   return [
-    [Math.min(base[0][0], left), Math.min(base[0][1], top)],
+    [Math.min(base[0][0], left - slackX), Math.min(base[0][1], top - slackY)],
     [
-      Math.max(base[1][0], left + canvasWidth / viewport.zoom),
-      Math.max(base[1][1], top + canvasHeight / viewport.zoom),
+      Math.max(base[1][0], left + canvasWidth / viewport.zoom + slackX),
+      Math.max(base[1][1], top + canvasHeight / viewport.zoom + slackY),
     ],
   ];
 }
@@ -235,9 +191,9 @@ export function computeStableTranslateExtent(
  */
 export function getFitViewInsets(canvasWidth: number, canvasHeight: number): ViewportInsets {
   if (canvasWidth < 520) {
-    // Mobile: top-left LR|TB and bottom-left/bottom-right edge controls sit on left/right edges
-    // while TB entry/exit nodes sit centered; keep compact vertical insets so all 8 nodes fit at >=0.35.
-    return { top: 14, right: 16, bottom: 14, left: 16 };
+    // Mobile: the toolbar reaches the centered TB entry node, so clear it at the top.
+    // Bottom controls sit on the left/right edges and need no inset.
+    return { top: 56, right: 16, bottom: 14, left: 16 };
   }
   if (canvasWidth < 900 || canvasHeight > canvasWidth) {
     return { top: 56, right: 24, bottom: 64, left: 24 };
@@ -574,12 +530,12 @@ export function buildFlowGraph(params: FlowGraphParams): FlowGraph {
     const broken = !isAsync && (sourceDown || targetDown);
 
     const stroke = broken
-      ? '#f43f5e'
+      ? '#ff7a6b'
       : isCritical
-        ? '#38bdf8'
+        ? '#ffd54a'
         : isAsync
-          ? '#fb923c'
-          : '#64748b';
+          ? '#ffab70'
+          : '#a9c2e3';
 
     const isLongJump = isLongJumpEdge(e, positions, direction);
 
@@ -590,17 +546,16 @@ export function buildFlowGraph(params: FlowGraphParams): FlowGraph {
       type: 'smoothstep',
       animated: isAsync && !sourceDown,
       zIndex: isCritical ? 6 : isAsync ? 5 : 2,
-      label: isAsync ? 'async' : isCritical && !isLongJump ? 'critical' : undefined,
+      label: isAsync && !isLongJump && metricsById.get(e.source)?.type !== 'mq' ? '비동기' : undefined,
       labelStyle: {
-        fill: isAsync ? '#fdba74' : '#7dd3fc',
-        fontSize: 11,
+        fill: '#ffd3b0',
+        fontSize: 13,
         fontWeight: 700,
         letterSpacing: '0.02em',
       },
       labelBgStyle: {
-        fill: '#0b111b',
-        fillOpacity: 0.94,
-        stroke: isAsync ? 'rgba(251, 146, 60, 0.35)' : 'rgba(56, 189, 248, 0.35)',
+        fill: '#113463',
+        stroke: '#ffab70',
         strokeWidth: 1,
       },
       labelBgPadding: [6, 3] as [number, number],

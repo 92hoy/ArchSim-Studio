@@ -1,39 +1,33 @@
 import { useState } from 'react';
-import { Check, Copy, Plug, X } from 'lucide-react';
-import { useDialogA11y } from '../lib/useDialogA11y';
+import type { ArchSpec, Workload } from '@shared/dsl';
+import { Check, Copy, Loader2, Play } from 'lucide-react';
+import { callSimulateTool, type McpCallResult } from '../lib/mcp';
+import { Sheet } from './ui';
+
+const MCP_TOOLS = [
+  { name: 'simulate_architecture', desc: '트래픽과 장애를 넣고 속도, 가용성, 비용 계산' },
+  { name: 'verify_architecture_patch', desc: '변경안을 적용해 전후를 비교하고 나빠졌는지 판정' },
+  { name: 'parse_and_validate_architecture', desc: '설계도 형식과 7가지 구조 규칙 검사' },
+  { name: 'get_preset_architecture', desc: '예시 설계도 3개 가져오기' },
+] as const;
 
 interface McpModalProps {
   open: boolean;
+  spec: ArchSpec;
+  workload: Workload;
+  killed: string[];
   onClose: () => void;
 }
 
-const MCP_TOOLS = [
-  { name: 'parse_and_validate_architecture', desc: 'DSL Zod 스키마 + 7대 불변식 검증' },
-  { name: 'simulate_architecture', desc: '결정론적 TPS·p95·가용성·SPOF·비용 시뮬레이션' },
-  { name: 'verify_architecture_patch', desc: '패치 적용 및 회귀 가드 DeltaReport 검증' },
-  { name: 'get_preset_architecture', desc: '내장 3종 프리셋 아키텍처 조회' },
-] as const;
-
-export function McpModal({ open, onClose }: McpModalProps) {
+export function McpModal({ open, spec, workload, killed, onClose }: McpModalProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const { containerRef, closeButtonRef } = useDialogA11y(open, onClose);
-
-  if (!open) return null;
+  const [calling, setCalling] = useState(false);
+  const [result, setResult] = useState<McpCallResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const mcpEndpoint = `${window.location.origin}/mcp`;
-
   const claudeCodeCmd = `claude mcp add --transport http archsim-studio ${mcpEndpoint}`;
-  const cursorConfig = JSON.stringify(
-    {
-      mcpServers: {
-        'archsim-studio': {
-          url: mcpEndpoint,
-        },
-      },
-    },
-    null,
-    2,
-  );
+  const cursorConfig = JSON.stringify({ mcpServers: { 'archsim-studio': { url: mcpEndpoint } } }, null, 2);
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -45,112 +39,74 @@ export function McpModal({ open, onClose }: McpModalProps) {
     }
   };
 
+  const tryCall = async () => {
+    setCalling(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult(await callSimulateTool({ spec, workload, killed }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '알 수 없는 오류');
+    } finally {
+      setCalling(false);
+    }
+  };
+
+  const copyRow = (key: string, title: string, text: string, testId?: string) => (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-slate-50">{title}</h3>
+        <button type="button" data-testid={testId} onClick={() => copyText(key, text)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-chalk hover:bg-raised">
+          {copiedKey === key ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+          {copiedKey === key ? '복사했습니다' : '복사'}
+        </button>
+      </div>
+      <pre className="overflow-x-auto rounded-lg bg-page p-3 font-mono text-2xs text-slate-100">{key === 'endpoint' ? <code data-testid="mcp-endpoint">{text}</code> : text}</pre>
+    </div>
+  );
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mcp-modal-title"
-      data-testid="mcp-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        ref={containerRef}
-        tabIndex={-1}
-        className="max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0e1520] p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Plug className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <h2 id="mcp-modal-title" className="text-sm font-bold text-slate-100">
-              Remote MCP 서버 연동
-            </h2>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="MCP 연동 모달 닫기"
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        <p className="mt-2 text-xs text-slate-400">
-          Streamable HTTP (JSON-RPC 2.0, stateless) 엔드포인트로 외부 AI 코딩 에이전트에서 ArchSim 검증·시뮬레이터 도구를 직접 호출할 수 있습니다.
-        </p>
-
-        {/* Endpoint */}
-        <div className="mt-4 space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">엔드포인트 URL</div>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#080c12] p-2">
-            <code data-testid="mcp-endpoint" className="min-w-0 flex-1 truncate px-1.5 font-mono text-xs text-emerald-300">
-              {mcpEndpoint}
-            </code>
-            <button
-              type="button"
-              onClick={() => copyText('endpoint', mcpEndpoint)}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-100 hover:border-sky-500/60"
-            >
-              {copiedKey === 'endpoint' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copiedKey === 'endpoint' ? '복사됨' : 'URL 복사'}</span>
+    <Sheet open={open} title="내 AI 도구에 연결하기" description="Claude Code나 Cursor가 이 계산 엔진을 직접 부를 수 있는 MCP 서버입니다." onClose={onClose} testId="mcp-modal" width="max-w-2xl">
+      <div className="space-y-5">
+        <section className="rounded-xl bg-raised p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-52 text-sm text-slate-100">지금 보고 있는 설계도를 MCP 서버로 보내 계산시켜 봅니다.</p>
+            <button type="button" data-testid="mcp-try" disabled={calling} onClick={tryCall} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-chalk px-4 text-sm font-bold text-ink hover:bg-chalk-soft disabled:opacity-60">
+              {calling ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+              지금 호출해 보기
             </button>
           </div>
-        </div>
+          {error && (
+            <p role="alert" className="mt-3 text-xs text-pencil">
+              호출하지 못했습니다. {error}
+            </p>
+          )}
+          {result && (
+            <div data-testid="mcp-result" className="mt-3">
+              <p className="text-xs text-emerald-300">
+                <strong>simulate_architecture</strong>가 {result.ms}ms 만에 답했습니다.
+              </p>
+              <pre className="mt-1.5 max-h-52 overflow-auto rounded-lg bg-page p-3 font-mono text-2xs text-slate-100">{JSON.stringify(result.body, null, 2)}</pre>
+            </div>
+          )}
+        </section>
 
-        {/* Claude Code Snippet */}
-        <div className="mt-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">Claude Code CLI</span>
-            <button
-              type="button"
-              data-testid="copy-claude-mcp"
-              onClick={() => copyText('claude', claudeCodeCmd)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60"
-            >
-              {copiedKey === 'claude' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copiedKey === 'claude' ? '복사됨' : '설정 복사'}</span>
-            </button>
-          </div>
-          <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#080c12] p-3 font-mono text-[11px] text-sky-200">
-            {claudeCodeCmd}
-          </pre>
-        </div>
+        {copyRow('claude', 'Claude Code', claudeCodeCmd, 'copy-claude-mcp')}
+        {copyRow('cursor', 'Cursor (.cursor/mcp.json)', cursorConfig, 'copy-cursor-mcp')}
+        {copyRow('endpoint', '서버 주소', mcpEndpoint)}
 
-        {/* Cursor / Generic MCP JSON */}
-        <div className="mt-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">Cursor / 공용 MCP 설정 (.cursor/mcp.json)</span>
-            <button
-              type="button"
-              data-testid="copy-cursor-mcp"
-              onClick={() => copyText('cursor', cursorConfig)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60"
-            >
-              {copiedKey === 'cursor' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copiedKey === 'cursor' ? '복사됨' : 'JSON 복사'}</span>
-            </button>
-          </div>
-          <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#080c12] p-3 font-mono text-[11px] text-slate-200">
-            {cursorConfig}
-          </pre>
-        </div>
-
-        {/* Exposed Tools */}
-        <div className="mt-4 space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">제공 도구 (4종)</div>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <section>
+          <h3 className="text-sm font-bold text-slate-50">쓸 수 있는 도구 4개</h3>
+          <dl className="mt-2 divide-y divide-slate-800 border-y border-slate-800">
             {MCP_TOOLS.map((tool) => (
-              <div key={tool.name} className="rounded-xl border border-slate-800 bg-[#0b111a] p-2.5">
-                <div className="truncate font-mono text-[11px] font-semibold text-sky-300">{tool.name}</div>
-                <div className="mt-0.5 text-[11px] text-slate-400">{tool.desc}</div>
+              <div key={tool.name} className="py-2.5">
+                <dt className="break-all font-mono text-xs text-sky-300">{tool.name}</dt>
+                <dd className="text-xs text-slate-200">{tool.desc}</dd>
               </div>
             ))}
-          </div>
-        </div>
+          </dl>
+        </section>
       </div>
-    </div>
+    </Sheet>
   );
 }

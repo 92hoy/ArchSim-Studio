@@ -1,4 +1,4 @@
-# HANDOFF (2026-12-23)
+# HANDOFF (2026-12-24)
 
 ## 상태
 Wave 0~2 완료. 라이브: https://archsim-studio.hoy9209.workers.dev · MCP: `/mcp`
@@ -11,9 +11,10 @@ Wave 0~2 완료. 라이브: https://archsim-studio.hoy9209.workers.dev · MCP: `
 | 교차 감사 `antigravity` | Critical 0, High 2, Medium 5, Low 6 | [cross-audit](dev-log/cross-audit.md) |
 | UX 개편 `antigravity` | 3단계 반응형, 드래그 빈 화면 수정, 배율별 카드 | [ux-overhaul](dev-log/ux-overhaul.md) |
 | 캔버스 깜빡임 수정 | 드래그 중 노드 숨김·엣지 재마운트 0회 | [canvas-flicker](dev-log/canvas-flicker.md) |
+| 설계도 UX 개편 | 질문 버튼, 메뉴, 바텀시트, 직접 편집, 공유 링크, KRR Pulse 상시 노출 | [blueprint-ux](dev-log/blueprint-ux.md) |
 
 - 에이전트 폴백 없음. `codex`는 미설치라 WT-C를 `antigravity`가 맡았다.
-- 최종 검증: typecheck, vitest 139, build 통과. pytest 23과 offline-mock 게이트 28/28은 `Offline Eval` 워크플로에서 통과.
+- 최종 검증: typecheck, vitest 150, build 통과. pytest 24과 offline-mock 게이트 28/28은 `Offline Eval` 워크플로에서 통과.
 - 라이브 확인: health, MCP initialize·tools/list·tools/call, D1 기록, 교차 출처 차단, 키 부재 시 503·FAILED_SAFE, 브라우저 Kill 동작.
 - 실제 AI 확인(2026-12-23): `/api/generate` 성공, 하네스 `AWAITING_APPROVAL` → 승인 → `VERIFIED`(가용성 99.49% → 99.99%, SPOF 1 → 0), 승인 토큰 재사용 409.
 

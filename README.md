@@ -25,13 +25,13 @@
 [![Offline Eval](https://github.com/92hoy/ArchSim-Studio/actions/workflows/offline-eval.yml/badge.svg?branch=main&event=push)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/offline-eval.yml)
 [![deploy](https://github.com/92hoy/ArchSim-Studio/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/deploy.yml)
 
-<img src="docs/images/demo.gif" alt="상품 캐시를 중단하고 트래픽을 100만 DAU까지 올리자 주문 DB가 과부하로 바뀌고, 캐시를 복구하면 다시 안정되는 데모" width="820" />
+<img src="docs/images/demo.gif" alt="캐시가 죽으면 DB가 버틸까 버튼을 눌러 답을 보고, 사용자를 100만 명으로 늘리자 주문 DB가 과부하로 바뀌고, 캐시를 켜면 다시 안정되는 데모" width="820" />
 
 </div>
 
 > **"DAU 50만인 커머스에서 캐시가 죽으면, DB는 버틸까? 100만이면?"**
 >
-> 구조도를 그림으로만 두지 않고 직접 굴려 봅니다. 트래픽을 올리고 노드를 끄면 지연 · 가용성 · 단일 장애점(SPOF) · 월 비용이 바로 다시 계산됩니다.
+> 질문 버튼을 누르면 조건을 적용해 바로 답합니다. 직접 부품을 끄거나 사용자를 늘려도 지연 · 가용성 · 단일 장애점(SPOF) · 월 비용이 바로 다시 계산됩니다.
 > 여기에 **설계 패턴을 근거로 개선안을 내고, 사람이 승인해야만 적용하는 AI 에이전트**를 붙였습니다. 수치는 LLM이 아니라 계산 엔진이 구합니다.
 
 | 🔗 바로가기 | |
@@ -39,7 +39,7 @@
 | 라이브 데모 | **https://archsim-studio.hoy9209.workers.dev** (로그인 없이 바로 실행) |
 | Remote MCP | `https://archsim-studio.hoy9209.workers.dev/mcp` · [클라이언트별 설정](mcp/client-configs.md) |
 | 설계 문서 | [아키텍처](docs/architecture.md) · [시뮬레이터 계산식](docs/specs/simulator-math.md) |
-| 자매 프로젝트 | [KRR Pulse](https://krr-pulse.hoy9209.workers.dev/#/ai) (메시지 큐 노드를 누르면 브로커 어드바이저로 연결) |
+| 자매 프로젝트 | [KRR Pulse](https://krr-pulse.hoy9209.workers.dev/#/ai) (메시지 브로커 비교 실험실, 메시지 큐 부품에서 바로 연결) |
 
 ## 🎯 목적
 
@@ -52,23 +52,25 @@
 
 | | 기능 | 설명 |
 | :-: | --- | --- |
+| ❓ | **"만약에" 질문 버튼** | `캐시가 죽으면 DB가 버틸까?` · `몇 명까지 버틸까?` 같은 질문을 누르면 조건을 적용하고 원인까지 문장으로 답변 |
 | 📐 | **프리셋 3종** | 커머스 50만 DAU · 실시간 채팅 · URL 단축기 구조로 바로 시작 |
 | 💬 | **자연어 구조 생성** | 원하는 서비스를 문장으로 적으면 AI가 구조를 만들고, 규칙에 어긋나면 최대 2회 스스로 교정 |
-| 📈 | **트래픽 실험** | 1천에서 1억 DAU까지 슬라이더로 바꾸며 노드별 포화도와 병목 경로 확인 |
-| 💥 | **장애 주입 (Kill)** | 노드를 끄고 캐시 스탬피드, 큐 백로그, 동기 경로 중단이 번지는 과정을 관찰 |
-| 💸 | **비용 추정** | 컴퓨팅 · 스토리지 · 이그레스를 합친 월 비용을 구조 변경과 함께 비교 |
+| ✏️ | **직접 편집** | 부품 추가 · 삭제 · 연결 · 되돌리기. AI의 개선안과 같은 규칙으로 검증 |
+| 📈 | **트래픽 실험** | 하루 사용자를 1천에서 1억 명까지 슬라이더로 바꾸고, 어느 부품이 몇 명부터 포화되는지 확인 |
+| 💥 | **장애 주입** | 부품을 끄고 캐시 스탬피드, 큐 백로그, 동기 경로 중단이 번지는 과정을 관찰 |
+| 🔍 | **지표 상세** | 응답 속도 · 가용성 · 단일 장애점 · 월 비용을 누르면 어디서 나온 값인지 항목별로 표시 |
 | 🤖 | **AI 자동 개선** | 진단 → 근거 검색 → 개선안 → 승인 → 재시뮬레이션. 전후 수치와 변경 내역, 근거 출처를 한 카드에서 확인 |
 | ⏪ | **자동 롤백** | 가용성 하락 · p95 10% 이상 악화 · SPOF 증가가 나오면 원본을 유지하고 최대 2회 다시 제안 |
-| 🔌 | **Remote MCP** | Claude · Cursor · VS Code · Gemini CLI에서 같은 엔진을 도구 4개로 호출 |
-| 💾 | **스냅샷** | 실험하던 구조와 트래픽 조건을 저장하고 다시 불러오기 |
-| 📱 | **반응형 캔버스** | 데스크톱 패널 · 태블릿 슬라이드 · 모바일 하단 시트, 가로 · 세로 배치 전환 |
+| 🔌 | **Remote MCP** | Claude · Cursor · VS Code · Gemini CLI에서 같은 엔진을 도구 4개로 호출하고, 화면에서 지금 설계도로 시험 호출 |
+| 🔗 | **공유와 저장** | 링크 공유(설계도는 URL 해시에 담겨 서버로 전송되지 않음) · JSON 내보내기와 가져오기 · 스냅샷 |
+| 📱 | **반응형 캔버스** | 데스크톱 · 태블릿 · 모바일 화면에 맞춘 배치, 휴대폰은 끌어서 닫는 바텀시트 |
 
 <details>
 <summary>📸 스크린샷</summary>
 
-**캐시 중단 + 72만 DAU** (주문 DB 111%, p95 상한 도달)
+**캐시 중단 + 하루 100만 명** (주문 DB 154%, 응답 속도 상한 도달)
 
-![장애 주입](docs/images/kill.png)
+![장애 주입](docs/images/overload.png)
 
 **AI 개선안 승인** (제안 문구와 유사도는 화면 예시이고, 전후 수치는 실제 엔진의 계산값)
 
@@ -78,6 +80,10 @@
 
 ![검증 완료](docs/images/verified.png)
 
+**부품 추가** (이을 수 없는 곳은 목록에 나오지 않음)
+
+![부품 추가](docs/images/add-node.png)
+
 | 기본 화면 | 모바일 |
 | :-: | :-: |
 | <img src="docs/images/canvas.png" alt="커머스 50만 DAU 기본 화면" width="560" /> | <img src="docs/images/mobile.png" alt="모바일 화면" width="200" /> |
@@ -86,7 +92,7 @@
 
 ## 📊 시뮬레이션 예시
 
-커머스 프리셋에서 상품 캐시만 껐을 때의 결과입니다. 라이브 데모에서 그대로 따라 해 볼 수 있습니다.
+커머스 프리셋에서 상품 캐시만 껐을 때의 결과입니다. 라이브 데모에서 **캐시가 죽으면 DB가 버틸까?** 를 누른 뒤 하루 사용자를 늘리면 그대로 볼 수 있습니다.
 
 | 트래픽 | 캐시 | DB 사용률 | p95 지연 | 가용성 |
 | --- | :-: | :-: | :-: | :-: |
@@ -216,7 +222,7 @@ uv run --python 3.12 --project evals pytest evals/tests -q
 ```
 ArchSim-Studio/
 ├── shared/                 # 스키마 · 7가지 구조 규칙 · 계산 엔진 · API 계약 (단일 원천)
-├── web/                    # React Flow 캔버스 · 인스펙터 · 승인 카드
+├── web/                    # React Flow 캔버스 · 질문 버튼 · 편집 · 승인 카드
 ├── worker/                 # Hono API · Gemini 호출 · 근거 검색 · 캐시
 ├── harness/                # 진단부터 승인 · 롤백까지의 상태 머신
 ├── mcp/                    # Remote MCP 서버와 도구 4개
@@ -233,7 +239,8 @@ ArchSim-Studio/
 - [x] **Step 3**: 골든 시나리오 평가 · CI · Cloudflare 자동 배포
 - [x] **Step 4**: 교차 감사 13건 검토, 심각도 높음 2건을 포함한 주요 항목 수정
 - [x] **Step 5**: 실제 Gemini 연결 · 구조 생성과 개선안 승인 흐름 확인
-- [ ] **Step 6**: 실제 Gemini 출력 품질 평가 통과 · iPad Safari 실기기 확인
+- [x] **Step 6**: 질문 버튼 · 직접 편집 · 링크 공유 · 설계도 디자인으로 UX 개편
+- [ ] **Step 7**: 실제 Gemini 출력 품질 평가 통과 · iPad Safari 실기기 확인
 
 ## 💡 만들면서 고민한 것
 
@@ -241,5 +248,6 @@ ArchSim-Studio/
 - **AI에게 어디까지 맡길까**: 좋아 보이는 개선안도 다른 지표를 악화시킬 수 있습니다. 승인 전에 전후 수치를 보여 주고, 적용할 때 한 번 더 계산해 나빠지면 되돌립니다. → [ADR-004](docs/adr/ADR-004.md)
 - **평가와 운영의 불일치**: 교차 감사에서 평가가 운영과 다른 모델과 프롬프트를 쓰는 것을 발견했습니다. 지금은 평가도 운영 Worker의 프롬프트와 스키마를 그대로 호출합니다. → [감사 보고서](docs/dev-log/cross-audit.md)
 - **드래그할 때 깜빡이는 캔버스**: 프레임마다 노드 객체를 새로 만들어 React Flow가 노드를 숨겼다 다시 그리고 있었습니다. 움직이지 않은 객체를 재사용해 드래그 1회당 숨김 전환을 359회에서 0회로 줄였습니다. → [측정 기록](docs/dev-log/canvas-flicker.md)
+- **처음 온 사람이 무엇을 할지 모르는 문제**: 조작법을 설명하는 대신 궁금할 만한 질문을 버튼으로 꺼냈습니다. 답 문장도 LLM이 아니라 시뮬레이션 결과에서 만듭니다. → [개편 기록](docs/dev-log/blueprint-ux.md)
 
 <sub>공개 사이트는 Cloudflare Workers 무료 티어에서 운영합니다. 현재 상태와 미검증 항목은 [인수인계 문서](docs/HANDOFF.md)에 있습니다.</sub>
