@@ -1,0 +1,102 @@
+name: Offline Eval
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+
+jobs:
+  offline-eval:
+    name: Deterministic Offline Eval (28 Golden Scenarios)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: evals/uv.lock
+
+      - name: Run Python eval unit and regression tests
+        run: uv run --python 3.12 --project evals --frozen pytest evals/tests -q
+
+      - name: Run offline-mock eval gate (schema>=90%, diagnosis>=85%, hallucination<=5%, guardrail>=95%)
+        run: >-
+          uv run --python 3.12 --project evals --frozen
+          python evals/export_report.py --mode offline-mock --output evals/offline-eval-report.json
+
+      - name: Upload offline eval report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-eval-report
+          path: evals/offline-eval-report.json
+          if-no-files-found: error
+
+  live-gemini-eval:
+    name: Live Gemini Eval (workflow_dispatch + secret only)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: evals/uv.lock
+
+      - name: Run live-gemini eval if GEMINI_API_KEY secret is configured
+        id: live_eval
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "GEMINI_API_KEY secret is not configured; skipping live-gemini eval."
+            echo "ran=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          uv run --python 3.12 --project evals --frozen \
+            python evals/export_report.py --mode live-gemini --output evals/live-gemini-report.json
+
+      - name: Upload live-gemini eval report artifact
+        if: always() && steps.live_eval.outputs.ran == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-gemini-eval-report
+          path: evals/live-gemini-report.json
+          if-no-files-found: ignore
