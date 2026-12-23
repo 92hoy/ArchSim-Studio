@@ -1,0 +1,46 @@
+import { HarnessApproveRequestSchema, HarnessStartRequestSchema } from '@shared/api/contracts';
+import { type Context, Hono } from 'hono';
+import { type HarnessDeps, HarnessError, resolveApproval, startHarness } from '../../harness';
+import { randomToken, sha256Hex } from '../crypto';
+import type { AppEnv } from '../env';
+import { ApiFailure } from '../errors';
+import { GeminiError } from '../gemini';
+import { createHarnessStore } from '../harness-store';
+import { rateLimit, readBody, requireDb, requireSpec } from '../http';
+import { generatePatch } from '../prompts';
+import { retrieveEvidence } from '../rag';
+
+function createDeps(c: Context<AppEnv>): HarnessDeps {
+  const { env } = c;
+  return {
+    store: createHarnessStore(requireDb(c)),
+    retrieve: (query) => retrieveEvidence(env, query),
+    async proposePatch(request) {
+      if (!env.GEMINI_API_KEY) throw new GeminiError('UNAVAILABLE', 'LLM이 설정되지 않았습니다');
+      return generatePatch(env.GEMINI_API_KEY, request);
+    },
+    randomToken,
+    hashToken: sha256Hex,
+    newId: () => crypto.randomUUID(),
+    now: () => new Date().toISOString(),
+  };
+}
+
+export const harnessRoutes = new Hono<AppEnv>()
+  .post('/start', rateLimit, async (c) => {
+    const { spec, workload, killed } = await readBody(c, HarnessStartRequestSchema);
+    return c.json(await startHarness(createDeps(c), { spec: requireSpec(spec), workload, killed }), 201);
+  })
+  .post('/approve', rateLimit, async (c) => {
+    const body = await readBody(c, HarnessApproveRequestSchema);
+    try {
+      return c.json(await resolveApproval(createDeps(c), body));
+    } catch (error) {
+      throw error instanceof HarnessError ? new ApiFailure(error.code, error.message) : error;
+    }
+  })
+  .get('/:runId', async (c) => {
+    const run = await createHarnessStore(requireDb(c)).load(c.req.param('runId'));
+    if (!run) throw new ApiFailure('NOT_FOUND', '실행을 찾을 수 없습니다');
+    return c.json(run);
+  });
