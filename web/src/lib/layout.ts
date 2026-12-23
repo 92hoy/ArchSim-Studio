@@ -4,8 +4,11 @@ import { MarkerType, Position } from '@xyflow/react';
 import type { ArchNode, ArchSpec, NodeType } from '@shared/dsl';
 import type { NodeMetrics, SimResult } from '@shared/simulator';
 
-export const NODE_WIDTH = 224;
-export const NODE_HEIGHT = 136;
+export type LayoutDirection = 'LR' | 'TB';
+
+export const NODE_WIDTH = 248;
+export const NODE_HEIGHT = 158;
+export const READABLE_MIN_ZOOM = 1;
 
 export interface NodeVisualStyle {
   accentHex: string;
@@ -74,6 +77,7 @@ export const NODE_STYLES: Record<NodeType, NodeVisualStyle> = {
 export interface ArchFlowNodeData extends Record<string, unknown> {
   archNode: ArchNode;
   metrics: NodeMetrics;
+  direction: LayoutDirection;
   isCriticalPath: boolean;
   isBottleneck: boolean;
   selected: boolean;
@@ -89,17 +93,31 @@ export interface LayoutPosition {
 }
 
 /**
- * Computes deterministic left-to-right (LR) positions for an ArchSpec using @dagrejs/dagre.
+ * Picks TB (top-to-bottom) layout on narrow or vertically tall canvases (phones, iPad portrait,
+ * compact 1024x768 center pane) and LR (left-to-right) on wider desktop canvases.
  */
-export function computeDagreLayout(spec: ArchSpec): Record<string, LayoutPosition> {
+export function chooseLayoutDirection(canvasWidth: number, canvasHeight: number): LayoutDirection {
+  if (canvasWidth <= 0 || canvasHeight <= 0) return 'LR';
+  if (canvasWidth < 680 || canvasHeight > canvasWidth * 1.05) return 'TB';
+  return 'LR';
+}
+
+/**
+ * Computes deterministic LR or TB positions for an ArchSpec using @dagrejs/dagre.
+ */
+export function computeDagreLayout(
+  spec: ArchSpec,
+  direction: LayoutDirection = 'LR',
+): Record<string, LayoutPosition> {
   const g = new dagre.graphlib.Graph();
+  const isTB = direction === 'TB';
   g.setGraph({
-    rankdir: 'LR',
-    ranksep: 92,
-    nodesep: 48,
-    edgesep: 24,
-    marginx: 32,
-    marginy: 32,
+    rankdir: direction,
+    ranksep: isTB ? 56 : 74,
+    nodesep: isTB ? 28 : 44,
+    edgesep: 20,
+    marginx: 24,
+    marginy: 24,
   });
   g.setDefaultEdgeLabel(() => ({}));
 
@@ -122,6 +140,72 @@ export function computeDagreLayout(spec: ArchSpec): Record<string, LayoutPositio
   return positions;
 }
 
+/**
+ * Computes a readable initial viewport so node labels (>=11px) and Kill buttons (>=44px)
+ * remain immediately readable and touchable on iPad/mobile/desktop; overflowing parts pan smoothly.
+ */
+export function computeReadableViewport(params: {
+  spec: ArchSpec;
+  positions: Record<string, LayoutPosition>;
+  canvasWidth: number;
+  canvasHeight: number;
+  direction: LayoutDirection;
+  minReadableZoom?: number;
+}): { x: number; y: number; zoom: number } {
+  const { spec, positions, canvasWidth, canvasHeight, direction, minReadableZoom = READABLE_MIN_ZOOM } = params;
+  const pts = spec.nodes.map((n) => positions[n.id] ?? { x: 0, y: 0 });
+  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0) {
+    return { x: 24, y: 64, zoom: minReadableZoom };
+  }
+
+  const minX = Math.min(...pts.map((p) => p.x));
+  const minY = Math.min(...pts.map((p) => p.y));
+  const maxX = Math.max(...pts.map((p) => p.x + NODE_WIDTH));
+  const maxY = Math.max(...pts.map((p) => p.y + NODE_HEIGHT));
+  const graphW = Math.max(1, maxX - minX);
+  const graphH = Math.max(1, maxY - minY);
+
+  const topClearance = 64;
+  const padX = 24;
+  const padBottom = 28;
+  const availW = Math.max(120, canvasWidth - padX * 2);
+  const availH = Math.max(120, canvasHeight - topClearance - padBottom);
+
+  const fitZoom = Math.min(availW / graphW, availH / graphH);
+
+  // Entire graph fits cleanly at or above readable zoom -> center the whole graph.
+  if (fitZoom >= minReadableZoom) {
+    const zoom = Math.min(fitZoom, 1.05);
+    return {
+      x: Math.round((canvasWidth - graphW * zoom) / 2 - minX * zoom),
+      y: Math.round(topClearance + (availH - graphH * zoom) / 2 - minY * zoom),
+      zoom,
+    };
+  }
+
+  // Clamp zoom to readable minimum and frame the entry point so user can pan the rest.
+  const zoom = minReadableZoom;
+  const clientNode = spec.nodes.find((n) => n.type === 'client') ?? spec.nodes[0]!;
+  const entryPos = positions[clientNode.id] ?? { x: minX, y: minY };
+
+  if (direction === 'TB') {
+    const entryCenterX = entryPos.x + NODE_WIDTH / 2;
+    return {
+      x: Math.round(canvasWidth / 2 - entryCenterX * zoom),
+      y: Math.round(topClearance - minY * zoom),
+      zoom,
+    };
+  }
+
+  const centeredY = topClearance + (availH - graphH * zoom) / 2 - minY * zoom;
+  const safeTopY = topClearance - minY * zoom;
+  return {
+    x: Math.round(padX - minX * zoom),
+    y: Math.round(graphH * zoom <= availH ? centeredY : safeTopY),
+    zoom,
+  };
+}
+
 export function buildCriticalEdgeSet(criticalPath: readonly string[]): Set<string> {
   const set = new Set<string>();
   for (let i = 0; i < criticalPath.length - 1; i++) {
@@ -137,13 +221,15 @@ export function buildFlowGraph(params: {
   simResult: SimResult;
   positions: Record<string, LayoutPosition>;
   selectedNodeId: string | null;
+  direction?: LayoutDirection;
   onToggleKill: (nodeId: string) => void;
   onSelect: (nodeId: string) => void;
 }): { nodes: ArchFlowNode[]; edges: Edge[] } {
-  const { spec, simResult, positions, selectedNodeId, onToggleKill, onSelect } = params;
+  const { spec, simResult, positions, selectedNodeId, direction = 'LR', onToggleKill, onSelect } = params;
   const metricsById = new Map(simResult.nodes.map((m) => [m.id, m]));
   const criticalNodeSet = new Set(simResult.criticalPath);
   const criticalEdgeSet = buildCriticalEdgeSet(simResult.criticalPath);
+  const isTB = direction === 'TB';
 
   const nodes: ArchFlowNode[] = spec.nodes.map((archNode) => {
     const metrics = metricsById.get(archNode.id) ?? {
@@ -162,12 +248,13 @@ export function buildFlowGraph(params: {
       id: archNode.id,
       type: 'archNode',
       position: positions[archNode.id] ?? { x: 0, y: 0 },
-      sourcePosition: Position.Right,
-      targetPosition: Position.Left,
+      sourcePosition: isTB ? Position.Bottom : Position.Right,
+      targetPosition: isTB ? Position.Top : Position.Left,
       selected: selectedNodeId === archNode.id,
       data: {
         archNode,
         metrics,
+        direction,
         isCriticalPath: simResult.syncAlive && criticalNodeSet.has(archNode.id),
         isBottleneck: simResult.bottleneckId === archNode.id && metrics.utilization > 0,
         selected: selectedNodeId === archNode.id,
@@ -202,14 +289,14 @@ export function buildFlowGraph(params: {
       label: isAsync ? 'async' : isCritical ? 'critical' : undefined,
       labelStyle: {
         fill: isAsync ? '#fdba74' : '#7dd3fc',
-        fontSize: 10,
+        fontSize: 11,
         fontWeight: 600,
       },
       labelBgStyle: {
         fill: '#0d131c',
-        fillOpacity: 0.9,
+        fillOpacity: 0.92,
       },
-      labelBgPadding: [4, 2] as [number, number],
+      labelBgPadding: [5, 2] as [number, number],
       labelBgBorderRadius: 4,
       markerEnd: {
         type: MarkerType.ArrowClosed,
