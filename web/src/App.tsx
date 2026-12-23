@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { GenerateResponse, HarnessRun, Snapshot } from '@shared/api/contracts';
 import { type ArchSpec, parseArchitecture, type PresetId, PRESETS, type Workload } from '@shared/dsl';
 import { diagnose, simulate } from '@shared/simulator';
@@ -27,6 +27,14 @@ type MobileView = 'canvas' | 'controls' | 'inspector' | 'harness' | 'eval';
 
 const DEFAULT_PRESET: PresetId = 'commerce-500k';
 
+function computeCanvasSignature(spec: ArchSpec, workload: Workload, killed: readonly string[]): string {
+  return JSON.stringify({
+    spec,
+    workload,
+    killed: [...killed].sort(),
+  });
+}
+
 export function App() {
   const initialPreset = PRESETS[DEFAULT_PRESET];
 
@@ -49,11 +57,36 @@ export function App() {
   // Agent Harness state (approvalToken stays strictly in React memory, never persisted or rendered).
   const [harnessRun, setHarnessRun] = useState<HarnessRun | null>(null);
   const [approvalToken, setApprovalToken] = useState<string | null>(null);
+  const [harnessBaselineSig, setHarnessBaselineSig] = useState<string | null>(null);
+  const [verifiedSkippedStale, setVerifiedSkippedStale] = useState(false);
 
-  const handleUpdateHarnessState = useCallback((nextRun: HarnessRun | null, nextToken: string | null) => {
-    setHarnessRun(nextRun);
-    setApprovalToken(nextToken);
-  }, []);
+  const canvasSignature = useMemo(
+    () => computeCanvasSignature(spec, workload, killed),
+    [spec, workload, killed],
+  );
+  const latestCanvasSigRef = useRef(canvasSignature);
+  latestCanvasSigRef.current = canvasSignature;
+
+  const isHarnessStale = Boolean(
+    harnessRun &&
+      harnessRun.state === 'AWAITING_APPROVAL' &&
+      harnessBaselineSig !== null &&
+      canvasSignature !== harnessBaselineSig,
+  );
+
+  const handleUpdateHarnessState = useCallback(
+    (nextRun: HarnessRun | null, nextToken: string | null, baselineSig?: string | null) => {
+      setHarnessRun(nextRun);
+      setApprovalToken(nextToken);
+      if (baselineSig !== undefined) {
+        setHarnessBaselineSig(baselineSig);
+      }
+      if (!nextRun || nextRun.state !== 'VERIFIED') {
+        setVerifiedSkippedStale(false);
+      }
+    },
+    [],
+  );
 
   // All metrics are computed deterministically in the browser via @shared/simulator.
   const simResult = useMemo(() => simulate(spec, workload, { killed }), [spec, workload, killed]);
@@ -88,8 +121,6 @@ export function App() {
       setActivePresetId(id);
       setWorkload({ ...preset.workload });
       setKilled([]);
-      setHarnessRun(null);
-      setApprovalToken(null);
       applySpecWithLayout(structuredClone(preset.spec), false);
     },
     [applySpecWithLayout],
@@ -153,9 +184,15 @@ export function App() {
   );
 
   const handleVerifiedSpec = useCallback(
-    (nextSpec: ArchSpec) => {
+    (nextSpec: ArchSpec, expectedBaselineSig: string): boolean => {
+      if (latestCanvasSigRef.current !== expectedBaselineSig) {
+        setVerifiedSkippedStale(true);
+        return false;
+      }
+      setVerifiedSkippedStale(false);
       setActivePresetId(null);
       applySpecWithLayout(nextSpec, false);
+      return true;
     },
     [applySpecWithLayout],
   );
@@ -364,6 +401,11 @@ export function App() {
                 killed={killed}
                 run={harnessRun}
                 approvalToken={approvalToken}
+                canvasSignature={canvasSignature}
+                harnessBaselineSig={harnessBaselineSig}
+                isStale={isHarnessStale}
+                verifiedSkippedStale={verifiedSkippedStale}
+                getLatestCanvasSignature={() => latestCanvasSigRef.current}
                 onUpdateHarnessState={handleUpdateHarnessState}
                 onApplyVerifiedSpec={handleVerifiedSpec}
               />

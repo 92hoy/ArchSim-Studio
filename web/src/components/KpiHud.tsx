@@ -1,5 +1,5 @@
 import type { ArchSpec } from '@shared/dsl';
-import type { SimResult } from '@shared/simulator';
+import { HIGH_LATENCY_P95_MS, type SimResult } from '@shared/simulator';
 import {
   Activity,
   AlertTriangle,
@@ -24,7 +24,7 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
     : null;
   const spofCount = simResult.spofIds.length;
   const availCritical = !simResult.syncAlive || simResult.availability < 0.99;
-  const p95Critical = simResult.p95Ms >= 500;
+  const p95Critical = simResult.p95Ms >= HIGH_LATENCY_P95_MS;
   const utilCritical = simResult.maxUtilization >= 1;
   const utilWarn = simResult.maxUtilization >= 0.7 && simResult.maxUtilization < 1;
   const hasBacklog = simResult.backlogTps > 0;
