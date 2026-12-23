@@ -1,442 +1,247 @@
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import type { GenerateResponse } from '@shared/api/contracts';
-import { PRESET_IDS, type PresetId } from '@shared/dsl';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  Layers,
-  Loader2,
-  Menu,
-  Plug,
-  Save,
-  ShieldCheck,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import type { PresetId } from '@shared/dsl';
+import { AlertCircle, CheckCircle2, ExternalLink, Layers, Loader2, Menu as MenuIcon, Search, Share2, Sparkles, X } from 'lucide-react';
+import type { AppAction } from '../lib/actions';
 import { apiGenerateArchitecture, describeApiError } from '../lib/api';
+import { KRR_PULSE_URL } from '../lib/links';
 import type { ViewportMode } from '../lib/useViewport';
+import { ActionRow, Menu, type MenuSection, Sheet, Tip } from './ui';
+
+export const PRESET_LABELS: Record<PresetId, { full: string; hint: string }> = {
+  'commerce-500k': { full: '커머스 50만 DAU', hint: '조회는 캐시로, 주문은 Kafka로' },
+  'realtime-chat': { full: '실시간 채팅', hint: 'Redis Streams로 메시지 전달' },
+  'url-shortener': { full: 'URL 단축기', hint: '읽기가 대부분인 단순한 구조' },
+};
+
+const EXAMPLES = ['하루 100만 명이 쓰는 동영상 스트리밍', '선착순 티켓 예매, 순간 폭주를 큐로 흡수', '사내 공지 게시판, 비용 최소'];
+
+export interface TopBarHandle {
+  openPrompt: () => void;
+}
 
 interface TopBarProps {
   viewportMode: ViewportMode;
-  activePresetId: PresetId | null;
-  specName: string;
-  onSelectPreset: (id: PresetId) => void;
+  title: string;
+  actions: AppAction[];
   onGeneratedSpec: (res: GenerateResponse) => void;
-  onOpenEval: () => void;
-  onOpenMcp: () => void;
-  onOpenSnapshot: () => void;
+  onOpenSearch: () => void;
+  onShare: () => void;
 }
 
-export const PRESET_LABELS: Record<PresetId, { full: string; short: string }> = {
-  'commerce-500k': { full: '커머스 50만 DAU', short: '커머스 50만' },
-  'realtime-chat': { full: '실시간 채팅', short: '실시간 채팅' },
-  'url-shortener': { full: 'URL 단축기', short: 'URL 단축기' },
-};
+const iconButton = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-100 hover:bg-raised';
 
-export function TopBar({
-  viewportMode,
-  activePresetId,
-  specName,
-  onSelectPreset,
-  onGeneratedSpec,
-  onOpenEval,
-  onOpenMcp,
-  onOpenSnapshot,
-}: TopBarProps) {
+export const TopBar = forwardRef<TopBarHandle, TopBarProps>(function TopBar({ viewportMode, title, actions, onGeneratedSpec, onOpenSearch, onShare }, ref) {
   const [prompt, setPrompt] = useState('');
   const [generating, setGenerating] = useState(false);
   const [genMeta, setGenMeta] = useState<Pick<GenerateResponse, 'cache' | 'corrections' | 'sources'> | null>(null);
   const [genError, setGenError] = useState<ReturnType<typeof describeApiError> | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
-  const [promptPopoverOpen, setPromptPopoverOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const headerRef = useRef<HTMLElement | null>(null);
+  const isDesktop = viewportMode === 'desktop';
+  const isMobile = viewportMode === 'mobile';
 
-  useEffect(() => {
-    const closePopovers = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-        setPresetMenuOpen(false);
-        setPromptPopoverOpen(false);
-      }
-    };
-    window.addEventListener('keydown', closePopovers);
-    return () => window.removeEventListener('keydown', closePopovers);
-  }, []);
+  useImperativeHandle(ref, () => ({
+    openPrompt: () => (isDesktop ? inputRef.current?.focus() : setPromptOpen(true)),
+  }), [isDesktop]);
 
-  useEffect(() => {
-    const onOutsideClick = (e: MouseEvent) => {
-      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setMobileMenuOpen(false);
-        setPresetMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onOutsideClick);
-    return () => document.removeEventListener('mousedown', onOutsideClick);
-  }, []);
+  const pick = (group: AppAction['group']) => actions.filter((a) => a.group === group);
+  const designSections: MenuSection[] = [
+    { title: '예시 설계도', actions: pick('preset') },
+    { title: '편집', actions: pick('design') },
+    { title: '저장과 공유', actions: pick('file') },
+  ];
+  const aiSections: MenuSection[] = [{ actions: pick('ai') }];
+  const linkSections: MenuSection[] = [{ actions: pick('link') }];
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = prompt.trim();
     if (trimmed.length < 5) {
-      setGenError({
-        title: '설명을 조금 더 적어 주세요',
-        detail: '원하는 서비스 구조를 5자 이상 입력해 주세요.',
-        issues: [],
-      });
+      setGenError({ title: '설명을 조금 더 적어 주세요', detail: '어떤 서비스인지 5자 이상 적어 주세요.', issues: [] });
       return;
     }
     setGenerating(true);
     setGenError(null);
     setGenMeta(null);
+    setSourcesOpen(false);
     try {
       const res = await apiGenerateArchitecture(trimmed);
       setGenMeta({ cache: res.cache, corrections: res.corrections, sources: res.sources });
       onGeneratedSpec(res);
-      setPromptPopoverOpen(false);
+      setPromptOpen(false);
     } catch (err) {
       setGenError(describeApiError(err));
+      setPromptOpen(false);
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleSelectPresetClick = (id: PresetId) => {
-    setGenMeta(null);
-    setGenError(null);
-    setPresetMenuOpen(false);
-    onSelectPreset(id);
-  };
-
-  const activePresetText = activePresetId ? PRESET_LABELS[activePresetId].short : specName;
-  const isDesktop = viewportMode === 'desktop';
-  const isTablet = viewportMode === 'tablet';
-  const isMobile = viewportMode === 'mobile';
+  const input = (
+    <input
+      ref={inputRef}
+      id="nl-prompt"
+      type="text"
+      value={prompt}
+      onChange={(e) => setPrompt(e.target.value)}
+      maxLength={2000}
+      placeholder={isDesktop ? '만들 서비스를 말로 적어 보세요' : '예: 하루 100만 명이 쓰는 동영상 스트리밍'}
+      className="h-11 w-full min-w-0 rounded-lg border border-slate-600 bg-page px-3 text-sm text-slate-50 placeholder:text-slate-500 lg:h-10"
+    />
+  );
+  const submit = (
+    <button type="submit" disabled={generating} data-testid="generate-submit" className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-chalk px-4 text-sm font-bold text-ink hover:bg-chalk-soft disabled:opacity-60 lg:h-10">
+      {generating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+      <span className="whitespace-nowrap">{generating ? '그리는 중' : '그리기'}</span>
+    </button>
+  );
 
   return (
-    <header
-      ref={headerRef}
-      data-testid="top-bar"
-      className="relative z-30 shrink-0 border-b border-slate-800/90 bg-[#0c121b] safe-pt"
-    >
-      <div className={`flex w-full min-w-0 items-center gap-2 px-2.5 lg:px-3.5 ${isMobile ? 'h-[48px]' : 'h-[54px]'}`}>
-        {/* Logo */}
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-500/35 bg-sky-500/12 text-sky-300">
-            <Layers className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <span className="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap">
-            {isMobile ? 'ArchSim' : 'ArchSim Studio'}
-          </span>
+    <header data-testid="top-bar" className="relative z-30 shrink-0 border-b border-slate-800 bg-chrome safe-pt">
+      <div className="flex h-14 w-full min-w-0 items-center gap-1.5 px-2.5 lg:gap-2 lg:px-4">
+        <div className="flex shrink-0 items-center gap-2 pr-0.5">
+          <Layers className="h-6 w-6 text-chalk" aria-hidden="true" />
+          <span className={`whitespace-nowrap text-base font-bold text-slate-50 ${isMobile ? 'sr-only' : isDesktop ? 'hidden xl:inline' : ''}`}>ArchSim Studio</span>
         </div>
 
-        {/* Desktop Natural Language Inline Input */}
+        <Menu label={title} sections={designSections} testId="design-menu-trigger" triggerClassName={isMobile ? 'max-w-[42vw]' : 'max-w-[210px]'} />
+
         {isDesktop && (
-          <form onSubmit={handleGenerate} className="flex min-w-0 flex-1 max-w-md items-center gap-1.5">
+          <form onSubmit={handleGenerate} className="flex min-w-0 max-w-xl flex-1 items-center gap-1.5">
             <label htmlFor="nl-prompt" className="sr-only">
-              아키텍처 설명 프롬프트
+              만들 서비스 설명
             </label>
-            <div className="relative flex min-w-0 flex-1 items-center">
-              <Sparkles className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-              <input
-                id="nl-prompt"
-                type="text"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                maxLength={2000}
-                placeholder="자연어로 아키텍처 생성 (예: 100만 DAU 스트리밍)"
-                className="h-9 w-full min-w-0 rounded-lg border border-slate-700/80 bg-[#080c12] pl-8 pr-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500/70 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={generating}
-              data-testid="generate-submit"
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg bg-sky-500 px-3 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <span>생성</span>}
-            </button>
+            {input}
+            {submit}
           </form>
         )}
 
-        {/* Preset Chips (Desktop & Tablet inline, Mobile dropdown) */}
-        {!isMobile ? (
-          <div
-            role="group"
-            aria-label="아키텍처 프리셋"
-            className="flex min-w-0 shrink-0 items-center gap-1"
-          >
-            {PRESET_IDS.map((id) => {
-              const active = activePresetId === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`preset-${id}`}
-                  aria-pressed={active}
-                  onClick={() => handleSelectPresetClick(id)}
-                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-                    isTablet ? 'min-h-[40px]' : 'h-9'
-                  } ${
-                    active
-                      ? 'border-sky-400/70 bg-sky-500/16 text-sky-100'
-                      : 'border-slate-800 bg-[#111824] text-slate-300 hover:border-slate-700 hover:text-slate-100'
-                  }`}
-                >
-                  {isTablet ? PRESET_LABELS[id].short : PRESET_LABELS[id].full}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="relative min-w-0 flex-1">
-            <button
-              type="button"
-              data-testid="mobile-preset-trigger"
-              aria-expanded={presetMenuOpen}
-              aria-haspopup="menu"
-              onClick={() => {
-                setPresetMenuOpen((v) => !v);
-                setMobileMenuOpen(false);
-                setPromptPopoverOpen(false);
-              }}
-              className="inline-flex min-h-[40px] w-full max-w-[168px] items-center justify-between gap-1 rounded-lg border border-slate-700/80 bg-[#111824] px-2.5 text-xs font-semibold text-slate-100"
-            >
-              <span className="truncate">{activePresetText}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-            </button>
-            {presetMenuOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 top-full mt-1.5 w-52 rounded-xl border border-slate-700 bg-[#0e1520] p-1.5 shadow-2xl"
-              >
-                {PRESET_IDS.map((id) => {
-                  const active = activePresetId === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="menuitem"
-                      data-testid={`preset-${id}`}
-                      aria-pressed={active}
-                      onClick={() => handleSelectPresetClick(id)}
-                      className={`flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-xs font-medium transition-colors ${
-                        active ? 'bg-sky-500/18 text-sky-200' : 'text-slate-200 hover:bg-slate-800'
-                      }`}
-                    >
-                      <span>{PRESET_LABELS[id].full}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Right Actions */}
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {/* Tablet & Mobile NL Generate Trigger */}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:gap-1">
+          {isDesktop && (
+            <>
+              <Menu label="AI" sections={aiSections} testId="ai-menu-trigger" />
+              <Menu label="연결" sections={linkSections} testId="link-menu-trigger" />
+            </>
+          )}
           {!isDesktop && (
-            <button
-              type="button"
-              data-testid="open-nl-popover"
-              aria-expanded={promptPopoverOpen}
-              aria-label="자연어 아키텍처 생성 입력 열기"
-              onClick={() => {
-                setPromptPopoverOpen((v) => !v);
-                setMobileMenuOpen(false);
-                setPresetMenuOpen(false);
-              }}
-              className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-lg border px-2 text-xs font-medium transition-colors ${
-                promptPopoverOpen
-                  ? 'border-sky-400/70 bg-sky-500/18 text-sky-200'
-                  : 'border-slate-700/80 bg-[#111824] text-slate-200 hover:border-sky-500/50'
-              }`}
-            >
-              <Sparkles className="h-4 w-4 text-sky-400" aria-hidden="true" />
-              {isTablet && <span>AI 생성</span>}
+            <button type="button" data-testid="open-nl-popover" aria-label="말로 설계도 그리기" onClick={() => setPromptOpen(true)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-chalk px-3 text-sm font-bold text-ink">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              {!isMobile && '말로 그리기'}
             </button>
           )}
-
-          {/* Desktop & Tablet Modal Buttons */}
-          {!isMobile ? (
-            <>
-              <button
-                type="button"
-                data-testid="open-snapshot-modal"
-                onClick={onOpenSnapshot}
-                title="스냅샷 저장·불러오기"
-                aria-label="스냅샷 저장 및 불러오기"
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111824] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/50 hover:bg-slate-800 ${
-                  isTablet ? 'min-h-[40px] min-w-[40px]' : 'h-9'
-                }`}
-              >
-                <Save className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                <span className="hidden xl:inline">스냅샷</span>
+          {!isMobile && (
+            <Tip text="자매 프로젝트. Kafka, Redis Streams, RabbitMQ를 실시간으로 비교하고 장애를 내볼 수 있습니다." align="end">
+              <a href={KRR_PULSE_URL} target="_blank" rel="noopener noreferrer" data-testid="krr-pulse-header" className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-orange-300/70 px-3 text-sm font-semibold text-orange-200 hover:bg-orange-300/15">
+                KRR Pulse
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </Tip>
+          )}
+          <Tip text="지금 화면을 링크로 복사" align="end">
+            <button type="button" onClick={onShare} aria-label="설계도 링크 복사" data-testid="share-button" className={iconButton}>
+              <Share2 className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </Tip>
+          {isDesktop && (
+            <Tip text="모든 기능과 부품 검색 (Ctrl 또는 ⌘ + K)" align="end">
+              <button type="button" onClick={onOpenSearch} aria-label="빠른 검색" data-testid="open-search" className={iconButton}>
+                <Search className="h-5 w-5" aria-hidden="true" />
               </button>
-
-              <button
-                type="button"
-                data-testid="open-eval-modal"
-                onClick={onOpenEval}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#111824] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-amber-500/50 hover:bg-slate-800 ${
-                  isTablet ? 'min-h-[40px]' : 'h-9'
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                <span>AI Eval</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="open-mcp-modal"
-                onClick={onOpenMcp}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/20 ${
-                  isTablet ? 'min-h-[40px]' : 'h-9'
-                }`}
-              >
-                <Plug className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                <span>MCP 연동</span>
-              </button>
-            </>
-          ) : (
-            <div className="relative">
-              <button
-                type="button"
-                data-testid="mobile-menu-trigger"
-                aria-expanded={mobileMenuOpen}
-                aria-haspopup="menu"
-                aria-label="도구 메뉴 열기"
-                onClick={() => {
-                  setMobileMenuOpen((v) => !v);
-                  setPresetMenuOpen(false);
-                  setPromptPopoverOpen(false);
-                }}
-                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-700/80 bg-[#111824] text-slate-200"
-              >
-                <Menu className="h-4 w-4" aria-hidden="true" />
-              </button>
-
-              {mobileMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-slate-700 bg-[#0e1520] p-1.5 shadow-2xl"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="open-eval-modal"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenEval();
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-200 hover:bg-slate-800"
-                  >
-                    <ShieldCheck className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                    <span>AI Eval</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="open-mcp-modal"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenMcp();
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-xs font-medium text-emerald-200 hover:bg-slate-800"
-                  >
-                    <Plug className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                    <span>MCP 연동</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="open-snapshot-modal"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenSnapshot();
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-200 hover:bg-slate-800"
-                  >
-                    <Save className="h-4 w-4 text-sky-400" aria-hidden="true" />
-                    <span>스냅샷 저장·불러오기</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            </Tip>
+          )}
+          {!isDesktop && (
+            <button type="button" data-testid="mobile-menu-trigger" aria-haspopup="dialog" aria-expanded={menuOpen} aria-label="전체 메뉴" onClick={() => setMenuOpen(true)} className={iconButton}>
+              <MenuIcon className="h-5 w-5" aria-hidden="true" />
+            </button>
           )}
         </div>
       </div>
 
-      {/* Tablet / Mobile Collapsible NL Generate Popover */}
-      {!isDesktop && promptPopoverOpen && (
-        <div className="border-t border-slate-800 bg-[#0d141f] px-3 py-2.5">
-          <form onSubmit={handleGenerate} className="flex items-center gap-2">
-            <label htmlFor="nl-prompt" className="sr-only">
-              아키텍처 설명 프롬프트
-            </label>
-            <input
-              id="nl-prompt"
-              type="text"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              maxLength={2000}
-              placeholder="예: 100만 DAU 동영상 스트리밍 아키텍처"
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-700 bg-[#080c12] px-3 text-xs text-slate-100 placeholder:text-slate-500"
-            />
-            <button
-              type="submit"
-              disabled={generating}
-              data-testid="generate-submit"
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
-            >
-              {generating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
-              <span>생성</span>
-            </button>
-          </form>
-        </div>
-      )}
+      <Sheet open={!isDesktop && menuOpen} title="메뉴" onClose={() => setMenuOpen(false)} testId="app-menu-sheet">
+        {(
+          [
+            ['연결', 'link'],
+            ['AI', 'ai'],
+            ['편집', 'design'],
+            ['저장과 공유', 'file'],
+          ] as const
+        ).map(([heading, group]) => (
+          <section key={group} className="border-t border-slate-800 py-2 first:border-t-0 first:pt-0">
+            <h3 className="px-3 py-1 text-xs text-slate-400">{heading}</h3>
+            <div className="grid sm:grid-cols-2">
+              {pick(group).map((a) => (
+                <ActionRow key={a.id} action={a} onDone={() => setMenuOpen(false)} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </Sheet>
 
-      {/* Floating Feedback Toast for NL Generate (does not steal canvas layout space) */}
+      <Sheet open={!isDesktop && promptOpen} title="말로 설계도 그리기" description="서비스와 규모를 적으면 AI가 구조를 그리고, 숫자는 계산 엔진이 채웁니다." onClose={() => setPromptOpen(false)} testId="prompt-sheet">
+        <form onSubmit={handleGenerate} className="flex gap-2">
+          <label htmlFor="nl-prompt" className="sr-only">
+            만들 서비스 설명
+          </label>
+          {input}
+          {submit}
+        </form>
+        <ul className="mt-3 space-y-1.5">
+          {EXAMPLES.map((ex) => (
+            <li key={ex}>
+              <button type="button" onClick={() => setPrompt(ex)} className="min-h-[44px] w-full rounded-lg border border-slate-700 px-3 text-left text-sm text-slate-200 hover:bg-raised">
+                {ex}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+
       {(genMeta || genError) && (
         <div className="pointer-events-none absolute inset-x-3 top-full z-40 mt-2 flex justify-center">
           {genMeta && !genError && (
-            <div
-              data-testid="generate-meta"
-              className="pointer-events-auto flex max-w-lg items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-[#0d1c19]/95 px-3 py-2 text-xs text-emerald-100 shadow-xl backdrop-blur"
-            >
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <span className="font-semibold">아키텍처 생성 및 검증 완료</span>
-                <span className="ml-2 font-mono text-[10px] text-emerald-300">
-                  캐시 {genMeta.cache} · 교정 {genMeta.corrections}회
-                </span>
+            <div role="status" data-testid="generate-meta" className="pointer-events-auto w-full max-w-lg rounded-xl bg-paper px-4 py-3 text-ink shadow-2xl">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+                <p className="min-w-0 flex-1 text-sm">
+                  <strong>설계도를 그렸습니다.</strong>{' '}
+                  {genMeta.corrections > 0 ? `규칙에 어긋난 부분을 ${genMeta.corrections}번 스스로 고쳤습니다.` : '구조 검사를 한 번에 통과했습니다.'}
+                </p>
+                <button type="button" aria-label="생성 결과 알림 닫기" onClick={() => setGenMeta(null)} className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-ink/10">
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                aria-label="생성 결과 알림 닫기"
-                onClick={() => setGenMeta(null)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-emerald-300 hover:bg-emerald-500/20"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              {genMeta.sources.length > 0 && (
+                <>
+                  <button type="button" aria-expanded={sourcesOpen} onClick={() => setSourcesOpen((v) => !v)} className="ml-7 min-h-[36px] text-xs font-bold underline underline-offset-2">
+                    참고한 설계 패턴 {genMeta.sources.length}개 {sourcesOpen ? '접기' : '보기'}
+                  </button>
+                  {sourcesOpen && (
+                    <ul className="ml-7 max-h-48 space-y-1.5 overflow-y-auto pb-1 text-xs">
+                      {genMeta.sources.map((s) => (
+                        <li key={s.id}>
+                          <strong>{s.title}</strong> <span className="tabular-nums">유사도 {(s.score * 100).toFixed(0)}%</span>
+                          <span className="block opacity-80">{s.snippet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
             </div>
           )}
 
           {genError && (
-            <div
-              role="alert"
-              data-testid="generate-error"
-              className="pointer-events-auto flex max-w-lg items-start gap-2.5 rounded-xl border border-rose-500/45 bg-[#1d0f14]/95 px-3 py-2.5 text-xs text-rose-100 shadow-xl backdrop-blur"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{genError.title}</div>
-                <p className="mt-0.5 text-[11px] text-rose-200/90">{genError.detail}</p>
+            <div role="alert" data-testid="generate-error" className="pointer-events-auto flex w-full max-w-lg items-start gap-2.5 rounded-xl bg-paper px-4 py-3 text-ink shadow-2xl">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
+              <div className="min-w-0 flex-1 text-sm">
+                <strong>{genError.title}</strong>
+                <p className="mt-0.5 text-xs">{genError.detail}</p>
                 {genError.issues.length > 0 && (
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[10px] text-rose-300">
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-2xs">
                     {genError.issues.map((iss, idx) => (
                       <li key={`${iss.code}-${idx}`}>
                         [{iss.code}] {iss.message}
@@ -445,13 +250,8 @@ export function TopBar({
                   </ul>
                 )}
               </div>
-              <button
-                type="button"
-                aria-label="오류 알림 닫기"
-                onClick={() => setGenError(null)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rose-300 hover:bg-rose-500/20"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <button type="button" aria-label="오류 알림 닫기" onClick={() => setGenError(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-ink/10">
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -459,4 +259,4 @@ export function TopBar({
       )}
     </header>
   );
-}
+});

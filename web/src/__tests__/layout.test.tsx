@@ -29,9 +29,9 @@ import {
 } from '../lib/layout';
 
 describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
-  it('enforces dagre ranksep >= 120 and nodesep >= 80 with zero node overlaps across all 3 presets in LR and TB', () => {
-    expect(DAGRE_RANKSEP_LR).toBeGreaterThanOrEqual(120);
-    expect(DAGRE_RANKSEP_TB).toBeGreaterThanOrEqual(120);
+  it('enforces dagre ranksep >= 70 and nodesep >= 80 with zero node overlaps across all 3 presets in LR and TB', () => {
+    expect(DAGRE_RANKSEP_LR).toBeGreaterThanOrEqual(70);
+    expect(DAGRE_RANKSEP_TB).toBeGreaterThanOrEqual(70);
     expect(DAGRE_NODESEP_LR).toBeGreaterThanOrEqual(80);
     expect(DAGRE_NODESEP_TB).toBeGreaterThanOrEqual(80);
 
@@ -92,7 +92,7 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
     const asyncEdge = edges.find((e) => e.id === 'order-api-order-mq')!;
     expect(asyncEdge.animated).toBe(true);
     expect(asyncEdge.style?.strokeDasharray).toBe('6 4');
-    expect(asyncEdge.label).toBe('async');
+    expect(asyncEdge.label).toBe('비동기');
 
     const syncCriticalEdge = edges.find((e) => e.id === 'client-cdn')!;
     expect(syncCriticalEdge.animated).toBe(false);

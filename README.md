@@ -4,7 +4,18 @@
 
 - 라이브: https://archsim-studio.hoy9209.workers.dev
 - Remote MCP: https://archsim-studio.hoy9209.workers.dev/mcp ([클라이언트 설정](mcp/client-configs.md))
+- 자매 프로젝트: [KRR Pulse](https://krr-pulse.hoy9209.workers.dev/#/ai) (메시지 브로커 비교 실험실)
 - 문서: [아키텍처](docs/architecture.md) · [인수인계](docs/HANDOFF.md)
+
+## 할 수 있는 일
+
+- "캐시가 죽으면 DB가 버틸까?"를 눌러 바로 답 보기
+- 말로 설계도 그리기, 부품을 직접 넣고 잇기, 되돌리기
+- 부품을 끄거나 사용자를 늘려 응답 속도, 가용성, 월 비용 비교
+- AI가 근거를 찾아 고칠 방법을 제안하고, 승인하면 다시 계산해 나빠지면 되돌리기
+- 링크나 JSON으로 공유, MCP로 Claude Code와 Cursor에서 호출
+
+## 실행
 
 ```sh
 npm ci            # Node 22.19+
