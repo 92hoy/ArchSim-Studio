@@ -2,7 +2,7 @@
 계약 SSOT: `shared/api/contracts.ts`.
 
 ## MCP `/mcp`
-Streamable HTTP, JSON-RPC 2.0, stateless. Tool 4개: `parse_and_validate_architecture`, `simulate_architecture`, `verify_architecture_patch`, `get_preset_architecture`.
+Streamable HTTP, JSON-RPC 2.0, stateless. 지원 버전: `2026-07-28`(server/discover), `2025-11-25`, `2025-06-18`(initialize). Tool 4개: `parse_and_validate_architecture`, `simulate_architecture`, `verify_architecture_patch`, `get_preset_architecture`.
 
 ## Harness
 `DIAGNOSING -> ANALYZING_RAG -> PROPOSING_PATCH -> AWAITING_APPROVAL -> APPLYING_AND_RESIMULATING -> VERIFIED`

@@ -50,9 +50,9 @@ export function applyPatch(spec: ArchSpec, patch: ArchPatch): ParseResult {
         const node = next.nodes.find((n) => n.id === op.nodeId);
         if (!node) return fail(`노드 없음: ${op.nodeId}`, op.nodeId);
         const { tier, replicas, mqEngine } = op.changes;
-        if (tier) node.tier = tier;
-        if (replicas) node.replicas = replicas;
-        if (mqEngine) {
+        if (tier !== undefined) node.tier = tier;
+        if (replicas !== undefined) node.replicas = replicas;
+        if (mqEngine !== undefined) {
           if (node.type !== 'mq') return fail(`mqEngine은 mq 노드에만 적용됩니다: ${op.nodeId}`, op.nodeId);
           node.meta.engine = mqEngine;
         }
