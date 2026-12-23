@@ -63,3 +63,23 @@
   - `npm run test`: 통과 — 8개 테스트 파일, 108개 테스트 전부 통과 (`web/src/__tests__/layout.test.tsx` 5건, `web/src/__tests__/app.test.tsx` 8건 포함)
   - `npm run build`: 통과 (`dist/index.html`, CSS 65.10 kB, JS 722.51 kB)
 
+## 6. 교차 감사 후속 수정 — F-04, F-10(d), F-11 (web)
+- **F-04 (Harness 스테일 기준 스펙 및 요청 중 캔버스 변경 방지)**:
+  - `web/src/App.tsx`: `spec`·`workload`·`killed`(정렬 포함)의 정규화 시그니처(`canvasSignature` + `latestCanvasSigRef`)를 추적해 하네스 시작 시점(`harnessBaselineSig`)과 실시간 비교.
+  - `web/src/components/HarnessPanel.tsx`: 시작 이후 캔버스가 바뀌면 HITL 카드에 `"현재 캔버스와 기준 스펙이 다릅니다"` 경고를 띄우고 `승인 및 적용` 버튼을 비활성화(거절·재실행은 유지). `POST /api/harness/start` 또는 `POST /api/harness/approve`가 진행 중인 동안 캔버스가 바뀐 경우에도 `VERIFIED`의 `resultSpec`이 더 최신인 캔버스를 덮어쓰지 않고 경고 배너(`harness-verified-stale`)를 표시.
+- **F-10(d) (미소비 오류 시 메모리 승인 토큰 유지 / 소비·무효 오류 시 폐기)**:
+  - `web/src/components/HarnessPanel.tsx`: 요청 전 토큰 선삭제를 제거하고, `NETWORK_ERROR`·`429 RATE_LIMITED` 등 서버 미소비 가능 오류에서는 메모리 토큰을 유지해 재시도 가능하게 변경. 성공(또는 재시도 새 토큰 교체)과 `401 UNAUTHORIZED`·`409 CONFLICT`·`404 NOT_FOUND`에서는 메모리 토큰을 즉시 폐기.
+- **F-11 (web 상수 단일화 및 Eval 빈 상태 문구 정정)**:
+  - `web/src/components/KpiHud.tsx`: `500` 리터럴 대신 `@shared/simulator`의 `HIGH_LATENCY_P95_MS`를 import.
+  - `web/src/components/EvalTrustPanel.tsx`: 빈 상태(`latest === null`) 안내를 자동 업로드 가정 없이 아직 업로드된 리포트가 없다는 사실만 전달하도록 수정.
+  - 참고: `docs/dev-log/wt-b.md`의 이전 `patch.ts` `if (replicas)` 언급은 `main`에 이미 `if (replicas !== undefined)`로 반영 완료됨(F-13).
+- **회귀 테스트 추가** (`web/src/__tests__/app.test.tsx`):
+  - F-04: 워크로드/캔버스 변경 시 스테일 경고·승인 비활성화·거절/재실행 가능 검증, 승인 요청 진행 중 프리셋 변경 시 `VERIFIED` 덮어쓰기 차단 검증.
+  - F-10(d): 네트워크 오류 및 `429` 후 동일 메모리 토큰으로 재시도 성공 검증, `401`/`409` 응답 시 토큰 폐기 및 버튼 비활성화 검증.
+  - F-11: `KpiHud`의 `HIGH_LATENCY_P95_MS` 경계 검증 및 `EvalTrustPanel` 사실 기반 빈 상태 문구 검증.
+- **검증 결과**:
+  - `npm run typecheck`: 통과 (0 errors)
+  - `npm run test`: 통과 — 8개 테스트 파일, 117개 테스트 전부 통과 (`web/src/__tests__/app.test.tsx` 13건, `web/src/__tests__/layout.test.tsx` 5건)
+  - `npm run build`: 통과 (`dist/index.html`, CSS 65.51 kB, JS 724.43 kB)
+
+

@@ -119,9 +119,9 @@ export function EvalTrustPanel() {
           data-testid="eval-empty"
           className="rounded-xl border border-dashed border-slate-700 bg-[#111822] p-4 text-center"
         >
-          <div className="text-xs font-semibold text-slate-200">아직 기록된 Eval 결과가 없습니다</div>
+          <div className="text-xs font-semibold text-slate-200">아직 업로드된 Eval 리포트가 없습니다</div>
           <p className="mt-1 text-[11px] text-slate-400">
-            GitHub Actions 오프라인 평가 또는 Live Gemini 평가를 실행하고 `/api/eval`로 전송하면 이곳에 4대 품질 게이트가 표시됩니다.
+            `/api/eval`에 저장된 평가 리포트가 아직 없습니다.
           </p>
         </div>
       )}

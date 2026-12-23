@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import { apiApproveHarness, apiStartHarness, describeApiError } from '../lib/api';
+import { ApiClientError, apiApproveHarness, apiStartHarness, describeApiError } from '../lib/api';
 import {
   formatAvailability,
   formatDateTime,
@@ -30,8 +30,13 @@ interface HarnessPanelProps {
   killed: string[];
   run: HarnessRun | null;
   approvalToken: string | null;
-  onUpdateHarnessState: (run: HarnessRun | null, approvalToken: string | null) => void;
-  onApplyVerifiedSpec: (nextSpec: ArchSpec) => void;
+  canvasSignature: string;
+  harnessBaselineSig: string | null;
+  isStale: boolean;
+  verifiedSkippedStale: boolean;
+  getLatestCanvasSignature: () => string;
+  onUpdateHarnessState: (run: HarnessRun | null, approvalToken: string | null, baselineSig?: string | null) => void;
+  onApplyVerifiedSpec: (nextSpec: ArchSpec, expectedBaselineSig: string) => boolean;
 }
 
 function formatPatchOp(op: PatchOp, baseSpec: ArchSpec): { badge: string; tone: string; summary: string } {
@@ -84,12 +89,29 @@ function formatPatchOp(op: PatchOp, baseSpec: ArchSpec): { badge: string; tone: 
   }
 }
 
+function shouldDiscardTokenOnError(err: unknown): boolean {
+  if (!(err instanceof ApiClientError)) return false;
+  return (
+    err.status === 401 ||
+    err.status === 409 ||
+    err.status === 404 ||
+    err.code === 'UNAUTHORIZED' ||
+    err.code === 'CONFLICT' ||
+    err.code === 'NOT_FOUND'
+  );
+}
+
 export function HarnessPanel({
   spec,
   workload,
   killed,
   run,
   approvalToken,
+  canvasSignature,
+  harnessBaselineSig,
+  isStale,
+  verifiedSkippedStale,
+  getLatestCanvasSignature,
   onUpdateHarnessState,
   onApplyVerifiedSpec,
 }: HarnessPanelProps) {
@@ -97,14 +119,15 @@ export function HarnessPanel({
   const [error, setError] = useState<ReturnType<typeof describeApiError> | null>(null);
 
   const handleStart = async () => {
+    const startedSig = canvasSignature;
     setBusy(true);
     setError(null);
-    onUpdateHarnessState(run, null);
     try {
       const res = await apiStartHarness(spec, workload, killed);
-      onUpdateHarnessState(res.run, res.run.state === 'AWAITING_APPROVAL' ? res.approvalToken : null);
+      const nextToken = res.run.state === 'AWAITING_APPROVAL' ? res.approvalToken : null;
+      onUpdateHarnessState(res.run, nextToken, startedSig);
       if (res.run.state === 'VERIFIED' && res.run.resultSpec) {
-        onApplyVerifiedSpec(res.run.resultSpec);
+        onApplyVerifiedSpec(res.run.resultSpec, startedSig);
       }
     } catch (err) {
       setError(describeApiError(err));
@@ -115,11 +138,14 @@ export function HarnessPanel({
 
   const handleDecision = async (decision: 'approve' | 'reject') => {
     if (!run || !approvalToken) return;
+    const expectedBaselineSig = harnessBaselineSig ?? canvasSignature;
+    if (decision === 'approve' && getLatestCanvasSignature() !== expectedBaselineSig) {
+      return;
+    }
+
     const tokenToSend = approvalToken;
     setBusy(true);
     setError(null);
-    // Clear one-time token from memory before awaiting network so it cannot be re-submitted.
-    onUpdateHarnessState(run, null);
     try {
       const res = await apiApproveHarness({
         runId: run.id,
@@ -129,9 +155,12 @@ export function HarnessPanel({
       const nextToken = res.run.state === 'AWAITING_APPROVAL' && res.approvalToken ? res.approvalToken : null;
       onUpdateHarnessState(res.run, nextToken);
       if (res.run.state === 'VERIFIED' && res.run.resultSpec) {
-        onApplyVerifiedSpec(res.run.resultSpec);
+        onApplyVerifiedSpec(res.run.resultSpec, expectedBaselineSig);
       }
     } catch (err) {
+      if (shouldDiscardTokenOnError(err)) {
+        onUpdateHarnessState(run, null);
+      }
       setError(describeApiError(err));
     } finally {
       setBusy(false);
@@ -187,7 +216,7 @@ export function HarnessPanel({
       )}
 
       {/* VERIFIED Banner */}
-      {run?.state === 'VERIFIED' && (
+      {run?.state === 'VERIFIED' && !verifiedSkippedStale && (
         <div
           data-testid="harness-verified"
           className="rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-3.5 text-xs text-emerald-100"
@@ -198,6 +227,23 @@ export function HarnessPanel({
           </div>
           <p className="mt-1 text-[11px] text-emerald-200/90">
             회귀 가드를 통과한 아키텍처가 캔버스에 자동 반영되었습니다.
+          </p>
+        </div>
+      )}
+
+      {/* VERIFIED Skipped Because Canvas Changed In-Flight */}
+      {run?.state === 'VERIFIED' && verifiedSkippedStale && (
+        <div
+          role="alert"
+          data-testid="harness-verified-stale"
+          className="rounded-xl border border-amber-500/50 bg-amber-950/30 p-3.5 text-xs text-amber-100"
+        >
+          <div className="flex items-center gap-2 font-bold text-amber-300">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>현재 캔버스와 기준 스펙이 다릅니다</span>
+          </div>
+          <p className="mt-1 text-[11px] text-amber-200/90">
+            요청 진행 중 캔버스가 변경되어 VERIFIED 결과를 덮어쓰지 않았습니다. 최신 캔버스가 유지됩니다.
           </p>
         </div>
       )}
@@ -235,6 +281,22 @@ export function HarnessPanel({
             </span>
             <span className="text-[10px] text-slate-400">1회용 토큰 메모리 보관</span>
           </div>
+
+          {isStale && (
+            <div
+              role="alert"
+              data-testid="hitl-stale-warning"
+              className="rounded-lg border border-amber-500/50 bg-amber-950/35 p-2.5 text-[11px] text-amber-100"
+            >
+              <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>현재 캔버스와 기준 스펙이 다릅니다</span>
+              </div>
+              <p className="mt-1 text-amber-200/90">
+                최신 캔버스를 보호하기 위해 승인이 비활성화되었습니다. 거절하거나 현재 상태로 하네스를 다시 실행하세요.
+              </p>
+            </div>
+          )}
 
           {/* Title & Rationale */}
           <div>
@@ -386,7 +448,7 @@ export function HarnessPanel({
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
-              disabled={busy || !approvalToken}
+              disabled={busy || !approvalToken || isStale}
               data-testid="hitl-approve-btn"
               onClick={() => handleDecision('approve')}
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"

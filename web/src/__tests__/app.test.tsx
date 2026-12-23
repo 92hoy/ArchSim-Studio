@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { EvalResponse, HarnessActionResponse, HarnessRun } from '@shared/api/contracts';
 import { applyPatch, KRR_PULSE_URL, PRESETS } from '@shared/dsl';
-import { buildDeltaReport, diagnose, simulate } from '@shared/simulator';
+import { buildDeltaReport, diagnose, HIGH_LATENCY_P95_MS, simulate } from '@shared/simulator';
+import { KpiHud } from '../components/KpiHud';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -369,9 +370,10 @@ describe('ArchSim Studio UI', () => {
     render(<App />);
     await user.click(screen.getByTestId('tab-eval'));
 
-    // Empty state + trust principles
+    // Empty state + trust principles (F-11: factual empty state only)
     const empty = await screen.findByTestId('eval-empty');
-    expect(empty.textContent).toContain('아직 기록된 Eval 결과가 없습니다');
+    expect(empty.textContent).toContain('아직 업로드된 Eval 리포트가 없습니다');
+    expect(empty.textContent).not.toContain('GitHub Actions');
     const panel = screen.getByTestId('eval-trust-panel');
     expect(panel.textContent).toContain('Fail-Closed');
     expect(panel.textContent).toContain('HITL');
@@ -393,5 +395,198 @@ describe('ArchSim Studio UI', () => {
     expect(within(modal).getByTestId('mcp-endpoint').textContent).toBe(`${window.location.origin}/mcp`);
     expect(modal.textContent).toContain('claude mcp add --transport http archsim-studio');
     expect(modal.textContent).toContain('mcpServers');
+  });
+
+  it('F-04: disables Approve with stale warning when spec/workload/killed changes, while allowing Reject and Re-run', async () => {
+    const user = userEvent.setup();
+    const token = 'tok_stale_check_001';
+    const initialRun = makeHarnessRun();
+    const rejectedRun = makeHarnessRun({
+      state: 'FAILED_SAFE',
+      failureReason: '사용자가 패치 적용을 거절했습니다.',
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/harness/start') return jsonResponse({ run: initialRun, approvalToken: token });
+      if (url === '/api/harness/approve') return jsonResponse({ run: rejectedRun, approvalToken: null });
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'not found' } }, 404);
+    });
+
+    render(<App />);
+    await user.click(screen.getByTestId('tab-harness'));
+    await user.click(screen.getByTestId('harness-start-btn'));
+    await screen.findByTestId('hitl-approval-card');
+
+    expect((screen.getByTestId('hitl-approve-btn') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId('hitl-stale-warning')).toBeNull();
+
+    // Mutate workload slider after harness started
+    fireEvent.change(screen.getByTestId('slider-peak'), { target: { value: '10' } });
+
+    const staleWarning = await screen.findByTestId('hitl-stale-warning');
+    expect(staleWarning.textContent).toContain('현재 캔버스와 기준 스펙이 다릅니다');
+    expect((screen.getByTestId('hitl-approve-btn') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('hitl-reject-btn') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('harness-start-btn') as HTMLButtonElement).disabled).toBe(false);
+
+    // Reject still works while stale
+    await user.click(screen.getByTestId('hitl-reject-btn'));
+    await screen.findByTestId('harness-failed-safe');
+  });
+
+  it('F-04: prevents in-flight VERIFIED response from overwriting a newer canvas edited mid-request', async () => {
+    const user = userEvent.setup();
+    const token = 'tok_inflight_race_001';
+    const preset = PRESETS['commerce-500k'];
+    const applied = applyPatch(preset.spec, {
+      title: '주문 DB 이중화',
+      rationale: 'SPOF 제거',
+      ops: [{ op: 'update_node', nodeId: 'order-db', changes: { replicas: 2 } }],
+    });
+    if (!applied.ok) throw new Error('expected valid patch');
+
+    const initialRun = makeHarnessRun();
+    const verifiedRun = makeHarnessRun({
+      state: 'VERIFIED',
+      resultSpec: applied.spec,
+    });
+
+    let resolveApprove!: (res: Response) => void;
+    const approvePromise = new Promise<Response>((resolve) => {
+      resolveApprove = resolve;
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/harness/start') return jsonResponse({ run: initialRun, approvalToken: token });
+      if (url === '/api/harness/approve') return approvePromise;
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'not found' } }, 404);
+    });
+
+    render(<App />);
+    await user.click(screen.getByTestId('tab-harness'));
+    await user.click(screen.getByTestId('harness-start-btn'));
+    await screen.findByTestId('hitl-approval-card');
+
+    // Start approve request (stays in-flight)
+    await user.click(screen.getByTestId('hitl-approve-btn'));
+
+    // While approve is in-flight, user switches canvas to url-shortener
+    await user.click(screen.getByTestId('preset-url-shortener'));
+    expect(screen.getByTestId('kpi-async').textContent).toContain('큐 없음');
+
+    // Now resolve the stale approve request with VERIFIED commerce-500k spec
+    resolveApprove(jsonResponse({ run: verifiedRun, approvalToken: null }));
+
+    // Newer canvas (url-shortener, no queue) must NOT be overwritten, and stale VERIFIED notice appears
+    const staleVerified = await screen.findByTestId('harness-verified-stale');
+    expect(staleVerified.textContent).toContain('현재 캔버스와 기준 스펙이 다릅니다');
+    expect(screen.getByTestId('kpi-async').textContent).toContain('큐 없음');
+  });
+
+  it('F-10(d): keeps in-memory approvalToken for retry on network error and 429, and discards it on 401/409', async () => {
+    const user = userEvent.setup();
+    const token = 'tok_retry_preserve_001';
+    const preset = PRESETS['commerce-500k'];
+    const applied = applyPatch(preset.spec, {
+      title: '주문 DB 이중화',
+      rationale: 'SPOF 제거',
+      ops: [{ op: 'update_node', nodeId: 'order-db', changes: { replicas: 2 } }],
+    });
+    if (!applied.ok) throw new Error('expected valid patch');
+
+    const initialRun = makeHarnessRun();
+    const verifiedRun = makeHarnessRun({ state: 'VERIFIED', resultSpec: applied.spec });
+
+    let approveAttempts = 0;
+    const sentTokens: string[] = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/harness/start') return jsonResponse({ run: initialRun, approvalToken: token });
+      if (url === '/api/harness/approve') {
+        const body = JSON.parse(String(init?.body)) as { approvalToken: string };
+        sentTokens.push(body.approvalToken);
+        approveAttempts += 1;
+        if (approveAttempts === 1) throw new TypeError('Failed to fetch');
+        if (approveAttempts === 2) {
+          return jsonResponse({ error: { code: 'RATE_LIMITED', message: '잠시 후 다시 시도하세요.' } }, 429);
+        }
+        return jsonResponse({ run: verifiedRun, approvalToken: null });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'not found' } }, 404);
+    });
+
+    render(<App />);
+    await user.click(screen.getByTestId('tab-harness'));
+    await user.click(screen.getByTestId('harness-start-btn'));
+    await screen.findByTestId('hitl-approval-card');
+
+    // 1st click: network error -> token preserved, Approve button stays enabled
+    await user.click(screen.getByTestId('hitl-approve-btn'));
+    await screen.findByTestId('harness-error');
+    expect((screen.getByTestId('hitl-approve-btn') as HTMLButtonElement).disabled).toBe(false);
+
+    // 2nd click: 429 RATE_LIMITED -> token still preserved, Approve button stays enabled
+    await user.click(screen.getByTestId('hitl-approve-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('harness-error').textContent).toContain('429');
+    });
+    expect((screen.getByTestId('hitl-approve-btn') as HTMLButtonElement).disabled).toBe(false);
+
+    // 3rd click: succeeds with the exact same in-memory token
+    await user.click(screen.getByTestId('hitl-approve-btn'));
+    await screen.findByTestId('harness-verified');
+    expect(sentTokens).toEqual([token, token, token]);
+    expect(document.body.innerHTML).not.toContain(token);
+  });
+
+  it('F-10(d): discards approvalToken on 401 UNAUTHORIZED and 409 CONFLICT', async () => {
+    const user = userEvent.setup();
+    const initialRun = makeHarnessRun();
+
+    for (const errCase of [
+      { status: 401, code: 'UNAUTHORIZED', message: '유효하지 않은 토큰입니다.' },
+      { status: 409, code: 'CONFLICT', message: '이미 소비된 토큰입니다.' },
+    ]) {
+      vi.restoreAllMocks();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url === '/api/harness/start') return jsonResponse({ run: initialRun, approvalToken: `tok_${errCase.status}` });
+        if (url === '/api/harness/approve') {
+          return jsonResponse({ error: { code: errCase.code, message: errCase.message } }, errCase.status);
+        }
+        return jsonResponse({ error: { code: 'NOT_FOUND', message: 'not found' } }, 404);
+      });
+
+      const { unmount } = render(<App />);
+      await user.click(screen.getByTestId('tab-harness'));
+      await user.click(screen.getByTestId('harness-start-btn'));
+      await screen.findByTestId('hitl-approval-card');
+
+      await user.click(screen.getByTestId('hitl-approve-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('harness-error').textContent).toContain(String(errCase.status));
+      });
+      expect((screen.getByTestId('hitl-approve-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByTestId('hitl-reject-btn') as HTMLButtonElement).disabled).toBe(true);
+      unmount();
+    }
+  });
+
+  it('F-11: uses shared HIGH_LATENCY_P95_MS threshold in KpiHud', () => {
+    const preset = PRESETS['commerce-500k'];
+    const base = simulate(preset.spec, preset.workload);
+
+    const { rerender } = render(
+      <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS - 1 }} onSelectNode={() => {}} />,
+    );
+    expect(screen.getByTestId('kpi-p95').className).not.toContain('border-amber-500');
+
+    rerender(
+      <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS }} onSelectNode={() => {}} />,
+    );
+    expect(screen.getByTestId('kpi-p95').className).toContain('border-amber-500');
   });
 });
