@@ -1,4 +1,6 @@
 import { type GenerateResponse, GenerateResponseSchema } from '@shared/api/contracts';
+import { checkInvariants } from '@shared/dsl';
+import { selectEvidence } from '../harness/evidence';
 import { sha256Hex } from './crypto';
 import { GEMINI } from './gemini';
 
@@ -7,7 +9,10 @@ const TTL_SECONDS = 7 * 24 * 60 * 60;
 const CACHE_VERSION = 'v1';
 
 export type CachedGeneration = Omit<GenerateResponse, 'cache'>;
-const CachedSchema = GenerateResponseSchema.omit({ cache: true });
+/** 저장 이후 규칙이 바뀌었거나 값이 오염됐을 수 있으므로 읽을 때도 근거와 불변식을 다시 확인한다. */
+const CachedSchema = GenerateResponseSchema.omit({ cache: true }).refine(
+  ({ spec, sources }) => sources.length > 0 && selectEvidence(sources).length === sources.length && checkInvariants(spec).length === 0,
+);
 
 export const normalizePrompt = (prompt: string) => prompt.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 

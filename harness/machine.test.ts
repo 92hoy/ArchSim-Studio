@@ -8,16 +8,17 @@ const commerce = () => structuredClone({ spec: PRESETS['commerce-500k'].spec, wo
 const source = (score: number): RagSource => ({ id: 'p', title: '이중화', score, snippet: 's' });
 
 function setup(patches: unknown[], sources: RagSource[] = [source(0.9)]) {
-  const rows = new Map<string, { run: HarnessRun; hash: string | null }>();
+  const rows = new Map<string, { run: HarnessRun; hash: string | null; consumed: string[] }>();
   const store: HarnessStore = {
-    create: async (run) => void rows.set(run.id, { run, hash: null }),
-    save: async (run, _step, hash) => void rows.set(run.id, { run, hash }),
-    claim: async (id, hash, next) => {
-      const row = rows.get(id);
-      if (!row || row.run.state !== 'AWAITING_APPROVAL' || row.hash !== hash) return false;
-      rows.set(id, { run: { ...row.run, state: next }, hash: null });
+    create: async (run) => void rows.set(run.id, { run, hash: null, consumed: [] }),
+    save: async (run, _step, hash) => void rows.set(run.id, { ...rows.get(run.id)!, run, hash }),
+    claim: async (run, _step, hash) => {
+      const row = rows.get(run.id);
+      if (row?.run.state !== 'AWAITING_APPROVAL' || row.hash !== hash) return false;
+      rows.set(run.id, { run, hash: null, consumed: [...row.consumed, hash] });
       return true;
     },
+    wasConsumed: async (id, hash) => rows.get(id)!.consumed.includes(hash),
     load: async (id) => rows.get(id)?.run ?? null,
   };
   let n = 0;
@@ -97,6 +98,7 @@ describe('resolveApproval', () => {
     expect(second.approvalToken).not.toBe(first.approvalToken);
     expect(proposePatch.mock.calls[1]![0].previousFailure).toMatchObject({ patch: BAD_PATCH, reasons: expect.arrayContaining([expect.stringContaining('SPOF_INCREASE')]) });
     await expect(approve(deps, first.approvalToken)).rejects.toMatchObject({ code: 'CONFLICT' });
+    for (const forged of ['0.fake', 'fake']) await expect(approve(deps, forged)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     expect((await approve(deps, second.approvalToken)).run.state).toBe('VERIFIED');
   });
   it('저장된 패치가 스키마를 어기면 롤백한다', async () => {
@@ -125,5 +127,6 @@ describe('resolveApproval', () => {
     const { approvalToken } = await startHarness(deps, commerce());
     await expect(approve(deps, '0.wrong')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     expect((await approve(deps, approvalToken)).run.state).toBe('VERIFIED');
+    await expect(approve(deps, 'wrong')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 });

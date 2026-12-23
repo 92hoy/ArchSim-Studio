@@ -10,7 +10,11 @@ import { fakeGemini } from './testing/fake-gemini';
 const { spec, workload } = PRESETS['commerce-500k'];
 const KEY = 'gemini-test-key';
 const call = (env: Env, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-  app.request(path, body === undefined ? { headers } : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers }, env);
+  app.request(
+    path,
+    body === undefined ? { headers } : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } },
+    env,
+  );
 const expectError = async (res: Response, status: number, code: string) => {
   expect(res.status).toBe(status);
   const body = ApiErrorSchema.parse(await res.json());
@@ -49,7 +53,26 @@ describe('공통', () => {
     const res = await call({ RATE_LIMITER: { limit } as unknown as RateLimit }, path, {}, { 'cf-connecting-ip': '1.2.3.4' });
     expect(res.headers.get('retry-after')).toBe('60');
     await expectError(res, 429, 'RATE_LIMITED');
-    expect(limit).toHaveBeenCalledWith({ key: '1.2.3.4' });
+    expect(limit).toHaveBeenCalledWith({ key: 'api:1.2.3.4' });
+  });
+  it('쓰기 요청은 JSON과 같은 출처(또는 localhost)만 받는다', async () => {
+    const env: Env = { DB: fakeD1().db };
+    const post = (headers: Record<string, string>) => call(env, '/api/snapshots', { name: 'x', spec, workload }, headers);
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'text/plain; application/json']) await expectError(await post({ 'content-type': type }), 400, 'INVALID_REQUEST');
+    const noType = await app.request('/api/snapshots', { method: 'POST', body: new Uint8Array([123, 125]) }, env);
+    await expectError(noType, 400, 'INVALID_REQUEST');
+    for (const origin of ['https://evil.example', 'null', 'http://localhost.evil.example']) await expectError(await post({ origin }), 400, 'INVALID_REQUEST');
+    expect(await (await call(env, '/api/snapshots')).json()).toEqual({ snapshots: [] });
+    for (const headers of [{}, { origin: 'http://localhost:5173' }, { origin: 'http://127.0.0.1:8787' }, { 'content-type': 'Application/JSON; charset=utf-8' }] as Record<string, string>[]) {
+      expect((await post(headers)).status).toBe(201);
+    }
+    const sameOrigin = (origin: string) =>
+      app.request('https://preview.example/api/snapshots', { method: 'POST', body: JSON.stringify({ name: 'x', spec, workload }), headers: { 'content-type': 'application/json', origin } }, env);
+    expect((await sameOrigin('https://preview.example')).status).toBe(201);
+    expect((await sameOrigin('http://preview.example')).status).toBe(400);
+  });
+  it('정상·오류 응답 모두 보안 헤더를 갖는다', async () => {
+    for (const path of ['/api/health', '/api/nope', '/mcp']) expect((await call({}, path)).headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
 
@@ -104,7 +127,7 @@ describe('POST /api/generate', () => {
     // 429를 받는 사이 다른 요청이 KV를 채운 경우
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       if (!url.endsWith('/interactions')) return gemini.fetch(url, init);
-      kv.kv.get = (async () => ({ spec, corrections: 0, sources: [] })) as unknown as KVNamespace['get'];
+      kv.kv.get = (async () => ({ spec, corrections: 0, sources: [{ id: 'p', title: 't', score: 0.9, snippet: 's' }] })) as unknown as KVNamespace['get'];
       return new Response(null, { status: 429 });
     });
     expect(await (await call(env, '/api/generate', { prompt })).json()).toMatchObject({ cache: 'L2' });
@@ -117,12 +140,34 @@ describe('POST /api/generate', () => {
   });
   it('근거가 없으면 생성하지 않는다', async () => {
     const { env, gemini } = setup(spec);
-    const broken = { query: async () => Promise.reject(new Error('down')) } as unknown as Vectorize;
-    for (const VECTORIZE of [undefined, broken, fakeVectorize(), fakeVectorize(0.6499)]) {
+    for (const VECTORIZE of [undefined, fakeVectorize(), fakeVectorize(0.6499)]) {
       await expectError(await call({ ...env, VECTORIZE }, '/api/generate', { prompt }), 422, 'INSUFFICIENT_EVIDENCE');
     }
     expect(gemini.generations()).toHaveLength(0);
     expect((await call({ ...env, VECTORIZE: fakeVectorize(0.65, 0.2) }, '/api/generate', { prompt })).status).toBe(200);
+  });
+  it('근거 검색 장애는 근거 부족(422)이 아니라 503이다', async () => {
+    const { env, gemini } = setup(spec);
+    const broken = { query: async () => Promise.reject(new Error('down')) } as unknown as Vectorize;
+    await expectError(await call({ ...env, VECTORIZE: broken }, '/api/generate', { prompt }), 503, 'LLM_UNAVAILABLE');
+    for (const [status, code] of [[500, 'LLM_UNAVAILABLE'], [429, 'RATE_LIMITED']] as const) {
+      vi.stubGlobal('fetch', async () => new Response(null, { status }));
+      await expectError(await call(env, '/api/generate', { prompt }), status === 429 ? 429 : 503, code);
+    }
+    expect(gemini.generations()).toHaveLength(0);
+  });
+  it('근거나 불변식을 어긴 캐시는 MISS로 처리한다', async () => {
+    const source = (score: number) => ({ id: 'p', title: 't', score, snippet: 's' });
+    const isolated = { ...spec, nodes: [...spec.nodes, { id: 'lonely', type: 'db', label: 'x', tier: 'small', replicas: 1 }] };
+    for (const poisoned of [{ spec, sources: [] }, { spec, sources: [source(0.9), source(0.64)] }, { spec: isolated, sources: [source(0.9)] }]) {
+      const { env, kv, edge } = setup(spec);
+      await call(env, '/api/generate', { prompt });
+      const value = JSON.stringify({ corrections: 0, ...poisoned });
+      for (const key of kv.data.keys()) kv.data.set(key, value);
+      for (const key of edge.data.keys()) edge.data.set(key, new Response(value));
+      vi.stubGlobal('fetch', fakeGemini(spec).fetch);
+      expect(await (await call(env, '/api/generate', { prompt })).json()).toMatchObject({ cache: 'MISS', spec });
+    }
   });
 });
 
@@ -134,6 +179,7 @@ describe('/api/harness (D1)', () => {
     const start = async () => {
       const res = await call(env, '/api/harness/start', { spec, workload });
       expect(res.status).toBe(201);
+      expect(res.headers.get('cache-control')).toBe('no-store');
       return HarnessActionResponseSchema.parse(await res.json());
     };
     const decide = (runId: string, approvalToken: string | null, decision = 'approve') => call(env, '/api/harness/approve', { runId, approvalToken, decision });
@@ -143,7 +189,7 @@ describe('/api/harness (D1)', () => {
   it('토큰은 해시로만 저장되고 GET과 로그에 나오지 않는다', async () => {
     const { env, sqlite, start } = setup(GOOD_PATCH);
     const { run, approvalToken } = await start();
-    const secret = approvalToken!.split('.')[1]!;
+    const secret = approvalToken!;
     expect(secret).toMatch(/^[\w-]{43}$/);
     const got = await (await call(env, `/api/harness/${run.id}`)).text();
     expect(HarnessRunSchema.parse(JSON.parse(got))).toEqual(run);
@@ -163,12 +209,38 @@ describe('/api/harness (D1)', () => {
     expect(steps).toEqual(['DIAGNOSING', 'ANALYZING_RAG', 'PROPOSING_PATCH', 'AWAITING_APPROVAL', 'APPLYING_AND_RESIMULATING', 'VERIFIED']);
   });
   it('회귀 롤백 후 새 토큰만 유효하다', async () => {
-    const { start, decide } = setup(BAD_PATCH, GOOD_PATCH);
+    const { env, start, decide } = setup(BAD_PATCH, GOOD_PATCH);
     const first = await start();
-    const second = HarnessActionResponseSchema.parse(await (await decide(first.run.id, first.approvalToken)).json());
+    const response = await decide(first.run.id, first.approvalToken);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const second = HarnessActionResponseSchema.parse(await response.json());
     expect(second.run).toMatchObject({ state: 'AWAITING_APPROVAL', attempt: 1, spec });
     await expectError(await decide(first.run.id, first.approvalToken), 409, 'CONFLICT');
+    await expectError(await decide(first.run.id, '0.fake'), 401, 'UNAUTHORIZED');
+    expect(await (await call(env, `/api/harness/${first.run.id}`)).text()).not.toContain('consumed');
     expect(await (await decide(first.run.id, second.approvalToken)).json()).toMatchObject({ run: { state: 'VERIFIED' }, approvalToken: null });
+  });
+  it.each(['approve', 'reject'])('%s 소비 중 D1이 실패하면 토큰, 상태, 로그가 모두 그대로다', async (decision) => {
+    const { env, sqlite, start, decide } = setup(GOOD_PATCH);
+    const { run, approvalToken } = await start();
+    const dump = () => JSON.stringify([sqlite.prepare('SELECT * FROM harness_runs').all(), sqlite.prepare('SELECT * FROM harness_step_logs').all()]);
+    const before = dump();
+    sqlite.exec("CREATE TRIGGER fail BEFORE UPDATE ON harness_runs BEGIN SELECT RAISE(ABORT, 'down'); END");
+    await expectError(await decide(run.id, approvalToken, decision), 500, 'INTERNAL');
+    expect(dump()).toBe(before);
+    sqlite.exec('DROP TRIGGER fail');
+    expect((await decide(run.id, approvalToken, decision)).status).toBe(200);
+    const got = HarnessRunSchema.parse(await (await call(env, `/api/harness/${run.id}`)).json());
+    expect(got.state).toBe(got.steps.at(-1)!.state);
+  });
+  it('거절은 상태, 사유, 로그를 한 번에 남긴다', async () => {
+    const { env, start, decide } = setup(GOOD_PATCH);
+    const { run, approvalToken } = await start();
+    const statuses = await Promise.all([1, 2, 3].map(async () => (await decide(run.id, approvalToken, 'reject')).status));
+    expect(statuses.sort()).toEqual([200, 409, 409]);
+    const got = HarnessRunSchema.parse(await (await call(env, `/api/harness/${run.id}`)).json());
+    expect(got.failureReason).toContain('거절');
+    expect(got.steps.filter((s) => s.state === 'FAILED_SAFE')).toHaveLength(1);
   });
   it('401, 404, 422, 거절', async () => {
     const { env, start, decide } = setup(GOOD_PATCH);
