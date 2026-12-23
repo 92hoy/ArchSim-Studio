@@ -121,7 +121,7 @@ export function TopBar({
       data-testid="top-bar"
       className="relative z-30 shrink-0 border-b border-slate-800/90 bg-[#0c121b] safe-pt"
     >
-      <div className="flex h-[54px] w-full min-w-0 items-center gap-2 px-2.5 lg:px-3.5">
+      <div className={`flex w-full min-w-0 items-center gap-2 px-2.5 lg:px-3.5 ${isMobile ? 'h-[48px]' : 'h-[54px]'}`}>
         {/* Logo */}
         <div className="flex shrink-0 items-center gap-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-500/35 bg-sky-500/12 text-sky-300">

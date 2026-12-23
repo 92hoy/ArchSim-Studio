@@ -48,7 +48,7 @@ export function BottomControlBar({
   const isMobile = viewportMode === 'mobile';
 
   const sliderBlock = (
-    <div className={`flex min-w-0 flex-col justify-center gap-1 ${isDesktop ? 'w-[260px] xl:w-[310px] shrink-0' : 'flex-1'}`}>
+    <div className={`flex min-w-0 flex-col justify-center ${isMobile ? 'gap-0.5' : 'gap-1'} ${isDesktop ? 'w-[260px] xl:w-[310px] shrink-0' : 'flex-1'}`}>
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <label htmlFor="slider-dau" className="flex items-center gap-1 font-medium text-slate-300">
           <TrendingUp className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
@@ -83,8 +83,8 @@ export function BottomControlBar({
       data-emphasized={hasUrgentIssue ? 'true' : 'false'}
       onClick={onStartAiImprove}
       disabled={harnessBusy}
-      className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
-        isMobile ? 'w-full' : ''
+      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
+        isMobile ? 'min-h-[42px] w-full' : 'min-h-[44px]'
       } ${
         hasUrgentIssue
           ? 'border border-emerald-300/60 bg-emerald-400 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.28)] hover:bg-emerald-300'
@@ -139,9 +139,9 @@ export function BottomControlBar({
         </div>
       )}
 
-      {/* Mobile (< 768px): Slider + 2x2 KPI grid + Full-width 44px CTA */}
+      {/* Mobile (< 768px): Compact Slider + 2x2 KPI grid + Full-width CTA */}
       {isMobile && (
-        <div className="flex flex-col gap-2 px-3 py-2">
+        <div className="flex flex-col gap-1.5 px-2.5 py-1.5">
           {sliderBlock}
           <KpiHud
             spec={spec}
