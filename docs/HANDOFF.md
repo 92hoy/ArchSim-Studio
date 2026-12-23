@@ -1,3 +1,3 @@
 # HANDOFF
-- 상태: Phase 0 (SSOT 문서) 완료, Wave 0 진행 중.
-- 다음: `shared/` 고정 → Wave 1 병렬(WT-A/B/C) → Wave 2 머지·감사·배포.
+- 상태: Wave 0 완료(`shared/` 고정). Wave 1 병렬 진행 중.
+- 다음: WT-A → WT-B → WT-C 머지, 교차 감사, 배포.
