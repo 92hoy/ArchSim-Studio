@@ -65,11 +65,14 @@ jobs:
 
       - name: Upload offline eval report artifact
         if: always()
+        # 저장 용량 초과로 업로드만 실패해도 게이트 결과(통과/실패)는 바뀌지 않게 한다.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: offline-eval-report
           path: evals/offline-eval-report.json
           if-no-files-found: error
+          retention-days: 7
 
   live-gemini-eval:
     name: Live Gemini Eval (workflow_dispatch + secret only)
@@ -116,3 +119,4 @@ jobs:
           name: live-gemini-eval-report
           path: evals/live-gemini-report.json
           if-no-files-found: ignore
+          retention-days: 30
