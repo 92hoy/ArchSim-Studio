@@ -13,6 +13,8 @@ export const GEMINI = {
   maxOutputTokens: 16_384,
   generateTimeoutMs: 60_000,
   embedTimeoutMs: 15_000,
+  // 일시적 과부하(5xx)만 재시도한다. 429는 무료 한도를 더 소모하므로 재시도하지 않는다.
+  retryDelaysMs: [800, 2_000],
 } as const;
 
 /** message에는 고정 문구만 담는다. 상류 응답 본문이나 키를 넣지 않는다. */
@@ -27,14 +29,23 @@ export class GeminiError extends Error {
 }
 
 async function post(apiKey: string, path: string, body: unknown, timeoutMs: number, headers: Record<string, string> = {}): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await fetch(`${GEMINI.baseUrl}/${path}`, {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const send = () =>
+    fetch(`${GEMINI.baseUrl}/${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey, ...headers },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     });
+  let res: Response;
+  try {
+    res = await send();
+    for (const delay of GEMINI.retryDelaysMs) {
+      if (res.status < 500) break;
+      await res.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, delay * (0.75 + Math.random() * 0.5)));
+      res = await send();
+    }
   } catch {
     throw new GeminiError('UNAVAILABLE', 'Gemini API에 연결하지 못했습니다');
   }
