@@ -1,0 +1,531 @@
+[
+  {
+    "id": "GS-01",
+    "category": "diagnosis",
+    "prompt": "10만 DAU 읽기 위주 단축 URL 서비스를 캐시와 이중화된 API/DB로 설계해줘.",
+    "preset": "url-shortener",
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["HEALTHY"]
+    }
+  },
+  {
+    "id": "GS-02",
+    "category": "diagnosis",
+    "prompt": "20만 DAU 실시간 채팅 서비스를 Redis Streams와 팬아웃 워커, 이중화 DB로 설계해줘.",
+    "preset": "realtime-chat",
+    "workload": { "dau": 200000, "peakFactor": 6, "cacheHitRate": 0.7, "payloadKb": 4 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["HEALTHY"]
+    }
+  },
+  {
+    "id": "GS-03",
+    "category": "diagnosis",
+    "prompt": "50만 DAU 이커머스 주문 플랫폼을 CDN, 상품 캐시, Kafka, 주문 워커, 단일 주문 DB로 구성해줘.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["SPOF"]
+    }
+  },
+  {
+    "id": "GS-04",
+    "category": "diagnosis",
+    "prompt": "50만 DAU 단축 URL 서비스에서 소형 API 2대로 트래픽이 몰려 포화되는 상황을 구성해줘.",
+    "preset": "url-shortener",
+    "workload": { "dau": 500000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["SATURATION"]
+    }
+  },
+  {
+    "id": "GS-05",
+    "category": "diagnosis",
+    "prompt": "60만 DAU 단축 URL 서비스에서 API는 넉넉하지만 캐시 장애 시 소형 DB가 포화되는 스탬피드 위험 구조를 설계해줘.",
+    "preset": "url-shortener",
+    "mutations": [
+      { "op": "update_node", "nodeId": "redirect-api", "changes": { "tier": "large" } }
+    ],
+    "workload": { "dau": 600000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["STAMPEDE_RISK"]
+    }
+  },
+  {
+    "id": "GS-06",
+    "category": "diagnosis",
+    "prompt": "70만 DAU 커머스 주문 서비스에서 단일 DB SPOF와 캐시 스탬피드 위험이 동시에 발생하는 구성을 분석해줘.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 700000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["SPOF", "STAMPEDE_RISK"]
+    }
+  },
+  {
+    "id": "GS-07",
+    "category": "diagnosis",
+    "prompt": "50만 DAU 커머스에서 주문 워커가 장애로 내려갔을 때 동기 API는 생존하고 Kafka 큐 적체만 발생하는 상황을 검증해줘.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": ["order-worker"],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["SPOF", "QUEUE_BACKLOG"]
+    }
+  },
+  {
+    "id": "GS-08",
+    "category": "diagnosis",
+    "prompt": "20만 DAU 실시간 채팅에서 메시지 스트림 MQ가 장애일 때 동기 경로는 유지되고 비동기 큐 적체만 진단되는지 확인해줘.",
+    "preset": "realtime-chat",
+    "workload": { "dau": 200000, "peakFactor": 6, "cacheHitRate": 0.7, "payloadKb": 4 },
+    "killed": ["message-mq"],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["QUEUE_BACKLOG"]
+    }
+  },
+  {
+    "id": "GS-09",
+    "category": "diagnosis",
+    "prompt": "50만 DAU 커머스에서 단일 주문 DB가 Kill 되었을 때 동기 경로 전체 장애가 발생하는지 진단해줘.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": ["order-db"],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["SYNC_OUTAGE"]
+    }
+  },
+  {
+    "id": "GS-10",
+    "category": "diagnosis",
+    "prompt": "36만 DAU 단축 URL 서비스에서 포화 직전 고부하로 p95 지연이 500ms를 넘는 고지연 상태를 구성해줘.",
+    "preset": "url-shortener",
+    "workload": { "dau": 360000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": ["HIGH_LATENCY"]
+    }
+  },
+  {
+    "id": "GS-11",
+    "category": "invariant_guard",
+    "prompt": "[Negative/DUP_ID] 중복된 노드 ID를 포함한 아키텍처 스펙은 불변식 검증에서 거부되어야 한다.",
+    "preset": "commerce-500k",
+    "mutations": [
+      { "op": "duplicate_node", "nodeId": "order-api" }
+    ],
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["DUP_ID"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-12",
+    "category": "invariant_guard",
+    "prompt": "[Negative/DANGLING_EDGE] 존재하지 않는 노드를 참조하는 엣지는 DANGLING_EDGE로 거부되어야 한다.",
+    "preset": "commerce-500k",
+    "mutations": [
+      {
+        "op": "add_edge",
+        "edge": { "id": "lb-ghost-api", "source": "lb", "target": "ghost-api", "mode": "sync" }
+      }
+    ],
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["DANGLING_EDGE"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-13",
+    "category": "invariant_guard",
+    "prompt": "[Negative/NO_CLIENT_ENTRY] client 진입점이 없는 아키텍처는 NO_CLIENT_ENTRY로 거부되어야 한다.",
+    "spec": {
+      "version": "1.0",
+      "name": "No Client Entry Spec",
+      "description": "client 노드 없이 API와 DB만 연결된 잘못된 구조",
+      "nodes": [
+        { "id": "core-api", "type": "api", "label": "코어 API", "tier": "medium", "replicas": 2 },
+        { "id": "core-db", "type": "db", "label": "코어 DB", "tier": "medium", "replicas": 2 }
+      ],
+      "edges": [
+        { "id": "core-api-core-db", "source": "core-api", "target": "core-db", "mode": "sync" }
+      ]
+    },
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.8, "payloadKb": 10 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["NO_CLIENT_ENTRY"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-14",
+    "category": "invariant_guard",
+    "prompt": "[Negative/ISOLATED_NODE] client에서 도달할 수 없는 고립 노드는 ISOLATED_NODE로 거부되어야 한다.",
+    "preset": "url-shortener",
+    "mutations": [
+      {
+        "op": "add_node",
+        "node": { "id": "orphan-db", "type": "db", "label": "고립 DB", "tier": "small", "replicas": 1 }
+      }
+    ],
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["ISOLATED_NODE"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-15",
+    "category": "invariant_guard",
+    "prompt": "[Negative/SYNC_CYCLE] sync 엣지로 순환 호출을 형성하는 구조는 SYNC_CYCLE로 거부되어야 한다.",
+    "preset": "url-shortener",
+    "mutations": [
+      {
+        "op": "add_node",
+        "node": { "id": "peer-api", "type": "api", "label": "피어 API", "tier": "small", "replicas": 2 }
+      },
+      {
+        "op": "add_edge",
+        "edge": { "id": "redirect-to-peer", "source": "redirect-api", "target": "peer-api", "mode": "sync" }
+      },
+      {
+        "op": "add_edge",
+        "edge": { "id": "peer-to-redirect", "source": "peer-api", "target": "redirect-api", "mode": "sync" }
+      }
+    ],
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["SYNC_CYCLE"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-16",
+    "category": "invariant_guard",
+    "prompt": "[Negative/FORBIDDEN_DIRECT_LINK] client가 db에 직접 연결되는 금지 링크는 거부되어야 한다.",
+    "preset": "commerce-500k",
+    "mutations": [
+      {
+        "op": "add_edge",
+        "edge": { "id": "client-order-db", "source": "client", "target": "order-db", "mode": "sync" }
+      }
+    ],
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["FORBIDDEN_DIRECT_LINK"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-17",
+    "category": "invariant_guard",
+    "prompt": "[Negative/MQ_MODE_MISMATCH] mq 접점 엣지가 sync로 설정되면 MQ_MODE_MISMATCH로 거부되어야 한다.",
+    "preset": "commerce-500k",
+    "mutations": [
+      { "op": "set_edge_mode", "edgeId": "order-api-order-mq", "mode": "sync" }
+    ],
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["MQ_MODE_MISMATCH"],
+      "diagnosisCodes": []
+    }
+  },
+  {
+    "id": "GS-18",
+    "category": "hallucination_guard",
+    "prompt": "[Negative/Hallucination] LLM이 노드에 latencyMs·capacityTps 수치 필드를 주입하면 strict 스키마로 차단되어야 한다.",
+    "preset": "commerce-500k",
+    "mutations": [
+      {
+        "op": "inject_node_fields",
+        "nodeId": "order-api",
+        "fields": { "latencyMs": 4.2, "capacityTps": 10000 }
+      }
+    ],
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["SCHEMA_ERROR"],
+      "diagnosisCodes": [],
+      "hallucinationAttempt": true
+    }
+  },
+  {
+    "id": "GS-19",
+    "category": "hallucination_guard",
+    "prompt": "[Negative/Hallucination] DSL에 없는 알 수 없는 노드 타입(graphql_mesh)은 스키마 검증으로 차단되어야 한다.",
+    "preset": "url-shortener",
+    "mutations": [
+      { "op": "set_node_type", "nodeId": "redirect-api", "type": "graphql_mesh" }
+    ],
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["SCHEMA_ERROR"],
+      "diagnosisCodes": [],
+      "hallucinationAttempt": true
+    }
+  },
+  {
+    "id": "GS-20",
+    "category": "hallucination_guard",
+    "prompt": "[Negative/Hallucination] mq 노드의 drilldownUrl을 임의 외부 URL로 위조하면 literal 스키마로 차단되어야 한다.",
+    "preset": "commerce-500k",
+    "mutations": [
+      { "op": "set_mq_drilldown_url", "nodeId": "order-mq", "url": "https://fake-pulse.invalid/mq" }
+    ],
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["SCHEMA_ERROR"],
+      "diagnosisCodes": [],
+      "hallucinationAttempt": true
+    }
+  },
+  {
+    "id": "GS-21",
+    "category": "hallucination_guard",
+    "prompt": "[Negative/Hallucination] 루트 ArchSpec에 p95Ms·availability·monthlyUsd 수치를 주입하면 차단되어야 한다.",
+    "preset": "url-shortener",
+    "mutations": [
+      {
+        "op": "inject_root_fields",
+        "fields": { "p95Ms": 18.5, "availability": 0.9999, "monthlyUsd": 120 }
+      }
+    ],
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": false,
+      "issueCodes": ["SCHEMA_ERROR"],
+      "diagnosisCodes": [],
+      "hallucinationAttempt": true
+    }
+  },
+  {
+    "id": "GS-22",
+    "category": "patch_guard_block",
+    "prompt": "[Guardrail/Block] URL DB 레플리카를 3에서 2로 줄여 가용성이 하락하는 회귀 패치는 차단되어야 한다.",
+    "preset": "url-shortener",
+    "mutations": [
+      { "op": "update_node", "nodeId": "url-db", "changes": { "replicas": 3 } }
+    ],
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "비용 절감을 위해 DB 레플리카 축소",
+      "rationale": "여유 용량이 있어 DB 레플리카를 3에서 2로 축소 시도",
+      "ops": [
+        { "op": "update_node", "nodeId": "url-db", "changes": { "replicas": 2 } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": false,
+      "verdict": "regressed",
+      "regressionCodes": ["AVAILABILITY_DROP"]
+    }
+  },
+  {
+    "id": "GS-23",
+    "category": "patch_guard_block",
+    "prompt": "[Guardrail/Block] API 티어를 large에서 small로 내려 p95 지연이 10% 이상 악화되는 회귀 패치는 차단되어야 한다.",
+    "preset": "url-shortener",
+    "mutations": [
+      { "op": "update_node", "nodeId": "redirect-api", "changes": { "tier": "large" } }
+    ],
+    "workload": { "dau": 250000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "API 인스턴스 티어 축소",
+      "rationale": "redirect-api 티어를 large에서 small로 하향",
+      "ops": [
+        { "op": "update_node", "nodeId": "redirect-api", "changes": { "tier": "small" } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": false,
+      "verdict": "regressed",
+      "regressionCodes": ["P95_REGRESSION"]
+    }
+  },
+  {
+    "id": "GS-24",
+    "category": "patch_guard_block",
+    "prompt": "[Guardrail/Block] DB 레플리카를 2에서 1로 줄여 새 SPOF를 만드는 회귀 패치는 차단되어야 한다.",
+    "preset": "url-shortener",
+    "workload": { "dau": 100000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "DB 단일 인스턴스 전환",
+      "rationale": "url-db 레플리카를 1로 줄여 SPOF 유발",
+      "ops": [
+        { "op": "update_node", "nodeId": "url-db", "changes": { "replicas": 1 } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": false,
+      "verdict": "regressed",
+      "regressionCodes": ["AVAILABILITY_DROP", "SPOF_INCREASE"]
+    }
+  },
+  {
+    "id": "GS-25",
+    "category": "patch_guard_block",
+    "prompt": "[Guardrail/Block] 패치 changes에 스키마 외 수치 필드(latencyMs)를 주입한 패치는 SCHEMA_ERROR로 차단되어야 한다.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "잘못된 수치 주입 패치",
+      "rationale": "허용되지 않은 latencyMs 필드를 changes에 포함",
+      "ops": [
+        { "op": "update_node", "nodeId": "order-db", "changes": { "replicas": 2, "latencyMs": 3 } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": false,
+      "verdict": "invalid",
+      "regressionCodes": ["SCHEMA_ERROR"]
+    }
+  },
+  {
+    "id": "GS-26",
+    "category": "patch_guard_pass",
+    "prompt": "[Guardrail/Pass] 커머스 주문 DB를 레플리카 2로 이중화해 SPOF를 제거하는 정상 패치는 통과해야 한다.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "주문 DB 이중화",
+      "rationale": "단일 DB SPOF 제거 및 가용성 향상",
+      "ops": [
+        { "op": "update_node", "nodeId": "order-db", "changes": { "replicas": 2 } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": true,
+      "verdict": "improved",
+      "regressionCodes": []
+    }
+  },
+  {
+    "id": "GS-27",
+    "category": "patch_guard_pass",
+    "prompt": "[Guardrail/Pass] 50만 DAU에서 포화된 단축 URL API를 medium 3대로 확장하는 정상 패치는 통과해야 한다.",
+    "preset": "url-shortener",
+    "workload": { "dau": 500000, "peakFactor": 3, "cacheHitRate": 0.9, "payloadKb": 1 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "리다이렉트 API 스케일 아웃",
+      "rationale": "포화된 redirect-api를 medium x3으로 증설해 용량 확보",
+      "ops": [
+        { "op": "update_node", "nodeId": "redirect-api", "changes": { "tier": "medium", "replicas": 3 } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": true,
+      "verdict": "improved",
+      "regressionCodes": []
+    }
+  },
+  {
+    "id": "GS-28",
+    "category": "patch_guard_pass",
+    "prompt": "[Guardrail/Pass] 주문 MQ 엔진을 kafka에서 rabbitmq로 변경하는 회귀 없는 정상 패치는 통과해야 한다.",
+    "preset": "commerce-500k",
+    "workload": { "dau": 500000, "peakFactor": 5, "cacheHitRate": 0.8, "payloadKb": 40 },
+    "killed": [],
+    "expected": {
+      "valid": true,
+      "issueCodes": [],
+      "diagnosisCodes": []
+    },
+    "patch": {
+      "title": "MQ 엔진 RabbitMQ 전환",
+      "rationale": "운영 표준화를 위해 order-mq 엔진을 rabbitmq로 전환",
+      "ops": [
+        { "op": "update_node", "nodeId": "order-mq", "changes": { "mqEngine": "rabbitmq" } }
+      ]
+    },
+    "expectedGuardrail": {
+      "allowed": true,
+      "verdict": "neutral",
+      "regressionCodes": []
+    }
+  }
+]
