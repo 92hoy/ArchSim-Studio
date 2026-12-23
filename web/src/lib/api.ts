@@ -48,71 +48,71 @@ export function describeApiError(err: unknown): {
     switch (err.code) {
       case 'LLM_UNAVAILABLE':
         return {
-          title: 'AI 백엔드 일시 불가 (503)',
-          detail: `${err.message} 로컬 캔버스와 시뮬레이션은 계속 사용할 수 있습니다.`,
+          title: 'AI 서비스가 잠시 쉬고 있어요 (503)',
+          detail: `${err.message} 잠시 후 다시 시도해 주세요. 캔버스 편집과 실시간 시뮬레이션은 지금도 정상 사용할 수 있습니다.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'RATE_LIMITED':
         return {
-          title: '무료 호출 한도 초과 (429)',
-          detail: `${err.message} 잠시 후 다시 시도하거나 로컬 편집·시뮬레이션을 이용하세요.`,
+          title: '무료 AI 호출 한도에 도달했어요 (429)',
+          detail: `${err.message} 잠시 기다린 뒤 다시 시도해 주세요. 대기 중인 승인이나 로컬 시뮬레이션은 그대로 유지됩니다.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'INSUFFICIENT_EVIDENCE':
         return {
-          title: '근거 부족으로 안전 중단 (422 · Fail-Closed)',
-          detail: err.message,
+          title: '검증된 근거가 부족해 안전하게 멈췄어요 (422)',
+          detail: `${err.message} 추측으로 변경하지 않고 기존 아키텍처를 그대로 보호했습니다.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'VALIDATION_FAILED':
         return {
-          title: '아키텍처 검증 실패 (422)',
-          detail: err.message,
+          title: '아키텍처 규칙 검사에 통과하지 못했어요 (422)',
+          detail: `${err.message} 요구사항을 조금 더 구체적으로 적거나 프리셋을 선택해 시작해 보세요.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'UNAUTHORIZED':
         return {
-          title: '인증 또는 승인 토큰 오류 (401)',
-          detail: err.message,
+          title: '승인 토큰이 만료되었거나 유효하지 않아요 (401)',
+          detail: `${err.message} 보안을 위해 기존 토큰을 폐기했습니다. AI 자동 개선을 다시 실행해 새 제안을 받아 주세요.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'CONFLICT':
         return {
-          title: '상태 충돌 (409)',
-          detail: err.message,
+          title: '이미 처리된 요청이에요 (409)',
+          detail: `${err.message} 현재 캔버스 기준으로 다시 분석을 실행해 주세요.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'NOT_FOUND':
         return {
-          title: '대상을 찾을 수 없음 (404)',
-          detail: err.message,
+          title: '요청한 실행 기록을 찾을 수 없어요 (404)',
+          detail: `${err.message} 새로 분석을 시작해 주세요.`,
           status: err.status,
           code: err.code,
           issues: err.issues,
         };
       case 'NETWORK_ERROR':
         return {
-          title: 'API 서버에 연결할 수 없음',
-          detail: '백엔드 Worker가 실행 중이 아니거나 오프라인 상태입니다. 캔버스와 로컬 시뮬레이션은 정상 동작합니다.',
+          title: 'AI 서버에 연결할 수 없어요',
+          detail: '네트워크 또는 백엔드 Worker가 응답하지 않습니다. 캔버스 조작과 로컬 시뮬레이션은 계속 사용할 수 있습니다.',
           status: err.status,
           code: err.code,
           issues: [],
         };
       case 'CONTRACT_MISMATCH':
         return {
-          title: 'API 응답 계약 불일치',
+          title: 'API 응답 형식이 일치하지 않아요',
           detail: err.message,
           status: err.status,
           code: err.code,
@@ -120,7 +120,7 @@ export function describeApiError(err: unknown): {
         };
       default:
         return {
-          title: `요청 실패 (${err.status || '오류'})`,
+          title: `요청을 처리하지 못했어요 (${err.status || '오류'})`,
           detail: err.message,
           status: err.status,
           code: err.code,
@@ -129,7 +129,7 @@ export function describeApiError(err: unknown): {
     }
   }
   return {
-    title: '예기치 않은 오류',
+    title: '예기치 않은 오류가 발생했어요',
     detail: err instanceof Error ? err.message : String(err),
     issues: [],
   };

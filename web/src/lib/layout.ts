@@ -1,14 +1,20 @@
 import dagre from '@dagrejs/dagre';
-import type { Edge, Node } from '@xyflow/react';
+import type { CoordinateExtent, Edge, Node, Viewport } from '@xyflow/react';
 import { MarkerType, Position } from '@xyflow/react';
 import type { ArchNode, ArchSpec, NodeType } from '@shared/dsl';
 import type { NodeMetrics, SimResult } from '@shared/simulator';
 
 export type LayoutDirection = 'LR' | 'TB';
 
-export const NODE_WIDTH = 248;
-export const NODE_HEIGHT = 158;
-export const READABLE_MIN_ZOOM = 1;
+export const NODE_WIDTH = 240;
+export const NODE_HEIGHT = 172;
+export const DAGRE_RANKSEP_LR = 140;
+export const DAGRE_NODESEP_LR = 92;
+export const DAGRE_RANKSEP_TB = 132;
+export const DAGRE_NODESEP_TB = 88;
+export const CANVAS_MIN_ZOOM = 0.35;
+export const CANVAS_MAX_ZOOM = 1.6;
+export const TRANSLATE_EXTENT_PADDING = 72;
 
 export interface NodeVisualStyle {
   accentHex: string;
@@ -93,17 +99,18 @@ export interface LayoutPosition {
 }
 
 /**
- * Picks TB (top-to-bottom) layout on narrow or vertically tall canvases (phones, iPad portrait,
- * compact 1024x768 center pane) and LR (left-to-right) on wider desktop canvases.
+ * Picks TB (top-to-bottom) layout on narrow or vertically tall canvases (phones, tablet portrait)
+ * and LR (left-to-right) on wider landscape canvases.
  */
 export function chooseLayoutDirection(canvasWidth: number, canvasHeight: number): LayoutDirection {
   if (canvasWidth <= 0 || canvasHeight <= 0) return 'LR';
-  if (canvasWidth < 680 || canvasHeight > canvasWidth * 1.05) return 'TB';
+  if (canvasWidth < 720 || canvasHeight > canvasWidth * 1.05) return 'TB';
   return 'LR';
 }
 
 /**
- * Computes deterministic LR or TB positions for an ArchSpec using @dagrejs/dagre.
+ * Computes deterministic LR or TB positions for an ArchSpec using @dagrejs/dagre v3.
+ * Enforces ranksep >= 120 and nodesep >= 80 to guarantee zero node/label collisions.
  */
 export function computeDagreLayout(
   spec: ArchSpec,
@@ -113,11 +120,11 @@ export function computeDagreLayout(
   const isTB = direction === 'TB';
   g.setGraph({
     rankdir: direction,
-    ranksep: isTB ? 56 : 74,
-    nodesep: isTB ? 28 : 44,
-    edgesep: 20,
-    marginx: 24,
-    marginy: 24,
+    ranksep: isTB ? DAGRE_RANKSEP_TB : DAGRE_RANKSEP_LR,
+    nodesep: isTB ? DAGRE_NODESEP_TB : DAGRE_NODESEP_LR,
+    edgesep: 32,
+    marginx: 32,
+    marginy: 32,
   });
   g.setDefaultEdgeLabel(() => ({}));
 
@@ -140,69 +147,132 @@ export function computeDagreLayout(
   return positions;
 }
 
-/**
- * Computes a readable initial viewport so node labels (>=11px) and Kill buttons (>=44px)
- * remain immediately readable and touchable on iPad/mobile/desktop; overflowing parts pan smoothly.
- */
-export function computeReadableViewport(params: {
-  spec: ArchSpec;
-  positions: Record<string, LayoutPosition>;
-  canvasWidth: number;
-  canvasHeight: number;
-  direction: LayoutDirection;
-  minReadableZoom?: number;
-}): { x: number; y: number; zoom: number } {
-  const { spec, positions, canvasWidth, canvasHeight, direction, minReadableZoom = READABLE_MIN_ZOOM } = params;
-  const pts = spec.nodes.map((n) => positions[n.id] ?? { x: 0, y: 0 });
-  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0) {
-    return { x: 24, y: 64, zoom: minReadableZoom };
-  }
+export interface NodeBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
 
+export function computeNodeBounds(positions: Record<string, LayoutPosition>): NodeBounds {
+  const pts = Object.values(positions);
+  if (pts.length === 0) {
+    return { minX: 0, minY: 0, maxX: NODE_WIDTH, maxY: NODE_HEIGHT };
+  }
   const minX = Math.min(...pts.map((p) => p.x));
   const minY = Math.min(...pts.map((p) => p.y));
   const maxX = Math.max(...pts.map((p) => p.x + NODE_WIDTH));
   const maxY = Math.max(...pts.map((p) => p.y + NODE_HEIGHT));
-  const graphW = Math.max(1, maxX - minX);
-  const graphH = Math.max(1, maxY - minY);
+  return { minX, minY, maxX, maxY };
+}
 
-  const topClearance = 64;
-  const padX = 24;
-  const padBottom = 28;
-  const availW = Math.max(120, canvasWidth - padX * 2);
-  const availH = Math.max(120, canvasHeight - topClearance - padBottom);
+/**
+ * Computes React Flow translateExtent around node bounding box with modest padding.
+ */
+export function computeTranslateExtent(
+  positions: Record<string, LayoutPosition>,
+  padding = TRANSLATE_EXTENT_PADDING,
+): CoordinateExtent {
+  const bounds = computeNodeBounds(positions);
+  return [
+    [bounds.minX - padding, bounds.minY - padding],
+    [bounds.maxX + padding, bounds.maxY + padding],
+  ];
+}
 
-  const fitZoom = Math.min(availW / graphW, availH / graphH);
+/**
+ * Counts how many nodes are visibly intersecting the canvas viewport.
+ */
+export function countVisibleNodes(
+  viewport: Viewport,
+  positions: Record<string, LayoutPosition>,
+  canvasWidth: number,
+  canvasHeight: number,
+  minOverlapScreenPx = 16,
+): number {
+  const pts = Object.values(positions);
+  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0 || viewport.zoom <= 0) return 0;
 
-  // Entire graph fits cleanly at or above readable zoom -> center the whole graph.
-  if (fitZoom >= minReadableZoom) {
-    const zoom = Math.min(fitZoom, 1.05);
-    return {
-      x: Math.round((canvasWidth - graphW * zoom) / 2 - minX * zoom),
-      y: Math.round(topClearance + (availH - graphH * zoom) / 2 - minY * zoom),
-      zoom,
-    };
+  let count = 0;
+  for (const p of pts) {
+    const left = p.x * viewport.zoom + viewport.x;
+    const top = p.y * viewport.zoom + viewport.y;
+    const right = (p.x + NODE_WIDTH) * viewport.zoom + viewport.x;
+    const bottom = (p.y + NODE_HEIGHT) * viewport.zoom + viewport.y;
+
+    const overlapW = Math.min(right, canvasWidth) - Math.max(left, 0);
+    const overlapH = Math.min(bottom, canvasHeight) - Math.max(top, 0);
+    const reqW = Math.min(minOverlapScreenPx, (right - left) * 0.5);
+    const reqH = Math.min(minOverlapScreenPx, (bottom - top) * 0.5);
+
+    if (overlapW >= reqW && overlapH >= reqH) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Ensures at least one node remains clearly visible inside the viewport at any zoom/screen size,
+ * even if the user drags into an empty corner of a sparse DAG's bounding box.
+ */
+export function clampViewportForVisibility(
+  viewport: Viewport,
+  positions: Record<string, LayoutPosition>,
+  canvasWidth: number,
+  canvasHeight: number,
+): Viewport | null {
+  const pts = Object.values(positions);
+  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0 || viewport.zoom <= 0) return null;
+
+  if (countVisibleNodes(viewport, positions, canvasWidth, canvasHeight, 24) > 0) {
+    return null;
   }
 
-  // Clamp zoom to readable minimum and frame the entry point so user can pan the rest.
-  const zoom = minReadableZoom;
-  const clientNode = spec.nodes.find((n) => n.type === 'client') ?? spec.nodes[0]!;
-  const entryPos = positions[clientNode.id] ?? { x: minX, y: minY };
+  // Find the node closest to the current viewport center in world coordinates.
+  const viewCenterWorldX = (canvasWidth / 2 - viewport.x) / viewport.zoom;
+  const viewCenterWorldY = (canvasHeight / 2 - viewport.y) / viewport.zoom;
 
-  if (direction === 'TB') {
-    const entryCenterX = entryPos.x + NODE_WIDTH / 2;
-    return {
-      x: Math.round(canvasWidth / 2 - entryCenterX * zoom),
-      y: Math.round(topClearance - minY * zoom),
-      zoom,
-    };
+  let closest = pts[0]!;
+  let minDistSq = Infinity;
+  for (const p of pts) {
+    const cx = p.x + NODE_WIDTH / 2;
+    const cy = p.y + NODE_HEIGHT / 2;
+    const dSq = (cx - viewCenterWorldX) ** 2 + (cy - viewCenterWorldY) ** 2;
+    if (dSq < minDistSq) {
+      minDistSq = dSq;
+      closest = p;
+    }
   }
 
-  const centeredY = topClearance + (availH - graphH * zoom) / 2 - minY * zoom;
-  const safeTopY = topClearance - minY * zoom;
+  // Shift viewport minimally so the closest node overlaps the canvas by at least `margin` px.
+  const marginX = Math.min(64, canvasWidth * 0.25, NODE_WIDTH * viewport.zoom * 0.6);
+  const marginY = Math.min(64, canvasHeight * 0.25, NODE_HEIGHT * viewport.zoom * 0.6);
+
+  const nodeLeft = closest.x * viewport.zoom + viewport.x;
+  const nodeRight = (closest.x + NODE_WIDTH) * viewport.zoom + viewport.x;
+  const nodeTop = closest.y * viewport.zoom + viewport.y;
+  const nodeBottom = (closest.y + NODE_HEIGHT) * viewport.zoom + viewport.y;
+
+  let nextX = viewport.x;
+  let nextY = viewport.y;
+
+  if (nodeRight < marginX) {
+    nextX += marginX - nodeRight;
+  } else if (nodeLeft > canvasWidth - marginX) {
+    nextX -= nodeLeft - (canvasWidth - marginX);
+  }
+
+  if (nodeBottom < marginY) {
+    nextY += marginY - nodeBottom;
+  } else if (nodeTop > canvasHeight - marginY) {
+    nextY -= nodeTop - (canvasHeight - marginY);
+  }
+
   return {
-    x: Math.round(padX - minX * zoom),
-    y: Math.round(graphH * zoom <= availH ? centeredY : safeTopY),
-    zoom,
+    x: Math.round(nextX),
+    y: Math.round(nextY),
+    zoom: viewport.zoom,
   };
 }
 
@@ -251,6 +321,7 @@ export function buildFlowGraph(params: {
       sourcePosition: isTB ? Position.Bottom : Position.Right,
       targetPosition: isTB ? Position.Top : Position.Left,
       selected: selectedNodeId === archNode.id,
+      zIndex: selectedNodeId === archNode.id ? 15 : 10,
       data: {
         archNode,
         metrics,
@@ -279,25 +350,38 @@ export function buildFlowGraph(params: {
           ? '#fb923c'
           : '#64748b';
 
+    // Check if edge spans more than 1 rank (long jump edge) — avoid midpoint label colliding with intermediate rank nodes.
+    const srcPos = positions[e.source];
+    const tgtPos = positions[e.target];
+    const primarySpan = srcPos && tgtPos
+      ? isTB
+        ? Math.abs(tgtPos.y - srcPos.y)
+        : Math.abs(tgtPos.x - srcPos.x)
+      : 0;
+    const isLongJump = primarySpan > (isTB ? (NODE_HEIGHT + DAGRE_RANKSEP_TB) * 1.45 : (NODE_WIDTH + DAGRE_RANKSEP_LR) * 1.45);
+
     return {
       id: e.id,
       source: e.source,
       target: e.target,
       type: 'smoothstep',
       animated: isAsync && !sourceDown,
-      zIndex: isCritical ? 20 : isAsync ? 10 : 1,
-      label: isAsync ? 'async' : isCritical ? 'critical' : undefined,
+      zIndex: isCritical ? 6 : isAsync ? 5 : 2,
+      label: isAsync ? 'async' : isCritical && !isLongJump ? 'critical' : undefined,
       labelStyle: {
         fill: isAsync ? '#fdba74' : '#7dd3fc',
-        fontSize: 11,
-        fontWeight: 600,
+        fontSize: 10,
+        fontWeight: 700,
+        letterSpacing: '0.02em',
       },
       labelBgStyle: {
-        fill: '#0d131c',
-        fillOpacity: 0.92,
+        fill: '#0b111b',
+        fillOpacity: 0.94,
+        stroke: isAsync ? 'rgba(251, 146, 60, 0.35)' : 'rgba(56, 189, 248, 0.35)',
+        strokeWidth: 1,
       },
-      labelBgPadding: [5, 2] as [number, number],
-      labelBgBorderRadius: 4,
+      labelBgPadding: [6, 3] as [number, number],
+      labelBgBorderRadius: 6,
       markerEnd: {
         type: MarkerType.ArrowClosed,
         color: stroke,

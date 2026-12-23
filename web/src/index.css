@@ -9,11 +9,13 @@
   html,
   body,
   #root {
-    height: 100%;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
     margin: 0;
     padding: 0;
-    overflow-x: hidden;
-    background-color: #090d13;
+    overflow: hidden;
+    background-color: #080c12;
     color: #e2e8f0;
     font-family:
       "Pretendard Variable",
@@ -44,7 +46,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom sleek dark scrollbar */
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Custom dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -63,52 +73,56 @@
   background: rgba(148, 163, 184, 0.4);
 }
 
-/* React Flow dark studio customization */
+/* React Flow dark studio styling & clean z-index layering */
+.react-flow__node {
+  z-index: 10 !important;
+}
+
+.react-flow__node.selected {
+  z-index: 15 !important;
+}
+
+.react-flow__edges {
+  z-index: 5 !important;
+}
+
+.react-flow__edgelabel-renderer {
+  z-index: 8 !important;
+  pointer-events: none;
+}
+
 .react-flow__controls {
-  background: #111822 !important;
-  border: 1px solid rgba(148, 163, 184, 0.2) !important;
-  border-radius: 10px !important;
+  background: #0e1520 !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  border-radius: 12px !important;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48) !important;
 }
 
 .react-flow__controls-button {
-  background: #111822 !important;
+  background: #0e1520 !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
   color: #cbd5e1 !important;
   fill: #cbd5e1 !important;
-  width: 34px !important;
-  height: 34px !important;
+  width: 40px !important;
+  height: 40px !important;
 }
 
 .react-flow__controls-button:hover {
-  background: #1c2736 !important;
+  background: #1a2434 !important;
   color: #f8fafc !important;
   fill: #f8fafc !important;
 }
 
-.react-flow__minimap {
-  background: #0d131c !important;
-  border: 1px solid rgba(148, 163, 184, 0.2) !important;
-  border-radius: 10px !important;
-}
-
 .react-flow__attribution {
-  background: rgba(15, 23, 34, 0.78) !important;
-  color: #64748b !important;
-  font-size: 10px !important;
-  border-top-left-radius: 6px;
-}
-
-.react-flow__attribution a {
-  color: #94a3b8 !important;
+  display: none !important;
 }
 
 /* Range slider styling */
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  background: #1e293b;
+  background: #1c2738;
   height: 6px;
   border-radius: 999px;
 }
@@ -116,21 +130,36 @@ input[type="range"].studio-slider {
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
   background: #38bdf8;
-  border: 2px solid #090d13;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+  border: 2px solid #080c12;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
   cursor: pointer;
 }
 
 input[type="range"].studio-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
   background: #38bdf8;
-  border: 2px solid #090d13;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+  border: 2px solid #080c12;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .react-flow__edge-path {
+    animation: none !important;
+  }
 }

@@ -10,6 +10,7 @@ import {
   type SnapshotSummary,
 } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { useDialogA11y } from '../lib/useDialogA11y';
 
 interface SnapshotModalProps {
   open: boolean;
@@ -27,6 +28,8 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<ReturnType<typeof describeApiError> | null>(null);
+
+  const { containerRef, closeButtonRef } = useDialogA11y(open, onClose);
 
   const fetchList = useCallback(async () => {
     setLoadingList(true);
@@ -47,15 +50,6 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
     setSavedMsg(null);
     void fetchList();
   }, [open, spec.name, fetchList]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -104,7 +98,9 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-slate-700/80 bg-[#0f1621] p-5 shadow-2xl"
+        ref={containerRef}
+        tabIndex={-1}
+        className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0e1520] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -115,6 +111,7 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
             </h2>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="스냅샷 모달 닫기"
@@ -137,7 +134,7 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="스냅샷 이름 (예: 커머스 캐시 증설안)"
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-700 bg-[#090d13] px-3 text-xs text-slate-100 placeholder:text-slate-500"
+            className="min-h-[44px] flex-1 rounded-xl border border-slate-700 bg-[#080c12] px-3 text-xs text-slate-100 placeholder:text-slate-500"
           />
           <button
             type="submit"

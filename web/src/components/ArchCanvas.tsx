@@ -3,27 +3,31 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  MiniMap,
   type NodeTypes,
+  type OnMove,
   type OnNodesChange,
   Panel,
   ReactFlow,
   ReactFlowProvider,
   useNodesInitialized,
   useReactFlow,
+  type Viewport,
 } from '@xyflow/react';
 import type { ArchSpec } from '@shared/dsl';
 import type { SimResult } from '@shared/simulator';
-import { LayoutGrid, Maximize2, RotateCcw } from 'lucide-react';
+import { ArrowDownUp, ArrowLeftRight, Maximize2, RotateCcw } from 'lucide-react';
 import {
   type ArchFlowNode,
   buildFlowGraph,
+  CANVAS_MAX_ZOOM,
+  CANVAS_MIN_ZOOM,
   chooseLayoutDirection,
-  computeReadableViewport,
+  clampViewportForVisibility,
+  computeTranslateExtent,
   type LayoutDirection,
   type LayoutPosition,
-  NODE_STYLES,
 } from '../lib/layout';
+import { prefersReducedMotion } from '../lib/useViewport';
 import { ArchNodeCard } from './ArchNodeCard';
 
 interface ArchCanvasProps {
@@ -38,15 +42,18 @@ interface ArchCanvasProps {
   onToggleKill: (nodeId: string) => void;
   onResetKilled: () => void;
   onUpdateNodePosition: (nodeId: string, pos: LayoutPosition) => void;
-  onAutoLayout: () => void;
-  onDirectionChange: (nextDirection: LayoutDirection) => void;
+  onDirectionChange: (nextDirection: LayoutDirection, manual?: boolean) => void;
 }
 
 const nodeTypes: NodeTypes = {
   archNode: ArchNodeCard,
 };
 
-const MINIMAP_MIN_CANVAS_WIDTH = 640;
+const FIT_VIEW_OPTIONS = {
+  padding: 0.16,
+  minZoom: CANVAS_MIN_ZOOM,
+  maxZoom: CANVAS_MAX_ZOOM,
+} as const;
 
 function ArchCanvasInner({
   spec,
@@ -60,20 +67,17 @@ function ArchCanvasInner({
   onToggleKill,
   onResetKilled,
   onUpdateNodePosition,
-  onAutoLayout,
   onDirectionChange,
 }: ArchCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { setViewport } = useReactFlow();
+  const { fitView, setViewport } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [resizeTick, setResizeTick] = useState(0);
 
-  // Keep latest spec & positions in refs so dragging a node does not re-trigger auto-framing.
-  const latestRef = useRef({ spec, positions, layoutDirection, canvasSize });
-  latestRef.current = { spec, positions, layoutDirection, canvasSize };
+  const latestRef = useRef({ positions, canvasSize });
+  latestRef.current = { positions, canvasSize };
 
-  // Measure actual canvas container dimensions & react to resize / orientation changes.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -89,7 +93,7 @@ function ArchCanvasInner({
         return { width, height };
       });
       const nextDir = chooseLayoutDirection(width, height);
-      onDirectionChange(nextDir);
+      onDirectionChange(nextDir, false);
     };
 
     measure();
@@ -119,44 +123,46 @@ function ArchCanvasInner({
     [spec, simResult, positions, selectedNodeId, layoutDirection, onToggleKill, onSelectNode],
   );
 
-  const applyReadableViewport = useCallback(
-    (duration = 0) => {
-      const { spec: curSpec, positions: curPositions, layoutDirection: curDir, canvasSize: curSize } = latestRef.current;
-      if (curSize.width <= 0 || curSize.height <= 0) return;
-      const vp = computeReadableViewport({
-        spec: curSpec,
-        positions: curPositions,
-        canvasWidth: curSize.width,
-        canvasHeight: curSize.height,
-        direction: curDir,
+  const translateExtent = useMemo(() => computeTranslateExtent(positions), [positions]);
+
+  const runFitView = useCallback(
+    (animate: boolean) => {
+      const duration = animate && !prefersReducedMotion() ? 200 : 0;
+      void fitView({
+        ...FIT_VIEW_OPTIONS,
+        duration,
       });
-      void setViewport(vp, { duration });
+    },
+    [fitView],
+  );
+
+  // Reframe graph cleanly on initialization, preset/layout changes, and container resizes.
+  useEffect(() => {
+    if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      runFitView(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [nodesInitialized, layoutVersion, layoutDirection, resizeTick, runFitView, canvasSize.width, canvasSize.height]);
+
+  const enforceNodeVisibility = useCallback(
+    (viewport: Viewport) => {
+      const { positions: curPos, canvasSize: curSize } = latestRef.current;
+      if (curSize.width <= 0 || curSize.height <= 0) return;
+      const clamped = clampViewportForVisibility(viewport, curPos, curSize.width, curSize.height);
+      if (clamped) {
+        void setViewport(clamped, { duration: 0 });
+      }
     },
     [setViewport],
   );
 
-  // Apply readable initial / re-laid-out / resized viewport so nodes stay >=11px text & >=44px Kill targets.
-  useEffect(() => {
-    if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
-    const frame = window.requestAnimationFrame(() => {
-      applyReadableViewport(0);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [nodesInitialized, layoutVersion, layoutDirection, resizeTick, applyReadableViewport]);
-
-  const handleFitOverview = useCallback(() => {
-    const { spec: curSpec, positions: curPositions, layoutDirection: curDir, canvasSize: curSize } = latestRef.current;
-    if (curSize.width <= 0 || curSize.height <= 0) return;
-    const vp = computeReadableViewport({
-      spec: curSpec,
-      positions: curPositions,
-      canvasWidth: curSize.width,
-      canvasHeight: curSize.height,
-      direction: curDir,
-      minReadableZoom: 0.15,
-    });
-    void setViewport(vp, { duration: 220 });
-  }, [setViewport]);
+  const handleMoveEnd: OnMove = useCallback(
+    (_event, viewport) => {
+      enforceNodeVisibility(viewport);
+    },
+    [enforceNodeVisibility],
+  );
 
   const handleNodesChange: OnNodesChange<ArchFlowNode> = useCallback(
     (changes) => {
@@ -171,12 +177,10 @@ function ArchCanvasInner({
     [nodes, positions, onUpdateNodePosition],
   );
 
-  const showMiniMap = canvasSize.width >= MINIMAP_MIN_CANVAS_WIDTH;
-
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full min-h-[360px] bg-[#090d13]"
+      className="relative h-full w-full min-h-0 min-w-0 overflow-hidden bg-[#080c12]"
       data-testid="arch-canvas"
       data-layout-direction={layoutDirection}
     >
@@ -187,85 +191,105 @@ function ArchCanvasInner({
         onNodesChange={handleNodesChange}
         onNodeClick={(_event, node) => onSelectNode(node.id)}
         onPaneClick={() => onSelectNode(null)}
-        minZoom={0.15}
-        maxZoom={1.75}
+        onMoveEnd={handleMoveEnd}
+        fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
+        onlyRenderVisibleElements={false}
+        minZoom={CANVAS_MIN_ZOOM}
+        maxZoom={CANVAS_MAX_ZOOM}
+        translateExtent={translateExtent}
         nodesConnectable={false}
         elementsSelectable
-        proOptions={{ hideAttribution: false }}
+        proOptions={{ hideAttribution: true }}
         className="dark"
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#1e293b" />
-        <Controls position="bottom-left" showInteractive={false} />
-        {showMiniMap && (
-          <MiniMap
-            position="bottom-right"
-            pannable
-            zoomable
-            nodeColor={(node) => {
-              const d = node.data as ArchFlowNode['data'] | undefined;
-              if (!d) return '#475569';
-              if (d.metrics.killed || d.metrics.down) return '#f43f5e';
-              if (d.metrics.utilization >= 1) return '#ef4444';
-              return NODE_STYLES[d.archNode.type].accentHex;
-            }}
-            maskColor="rgba(9, 13, 19, 0.72)"
-          />
-        )}
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} color="#1b2636" />
+        <Controls position="bottom-left" showInteractive={false} showFitView={false} />
 
-        {/* Top-left canvas toolbar (44px touch targets) */}
-        <Panel position="top-left" className="!m-2 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="canvas-auto-layout"
-            onClick={onAutoLayout}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#111822]/95 px-3 py-1.5 text-xs font-medium text-slate-200 shadow-sm transition-colors hover:border-sky-500/50 hover:bg-slate-800"
+        {/* Compact Top-Left Direction Switch + Legend */}
+        <Panel position="top-left" className="!m-2.5 flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="레이아웃 방향"
+            className="inline-flex items-center rounded-xl border border-slate-800 bg-[#0d141f]/95 p-0.5 shadow-sm backdrop-blur"
           >
-            <LayoutGrid className="h-4 w-4 text-sky-400" aria-hidden="true" />
-            <span>자동 정렬</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="canvas-fit-overview"
-            onClick={handleFitOverview}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#111822]/95 px-3 py-1.5 text-xs font-medium text-slate-200 shadow-sm transition-colors hover:border-sky-500/50 hover:bg-slate-800"
-          >
-            <Maximize2 className="h-4 w-4 text-slate-300" aria-hidden="true" />
-            <span>전체 보기</span>
-          </button>
-
-          {killedCount > 0 && (
             <button
               type="button"
-              onClick={onResetKilled}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 shadow-sm transition-colors hover:bg-emerald-500/25"
+              data-testid="layout-dir-lr"
+              aria-pressed={layoutDirection === 'LR'}
+              onClick={() => onDirectionChange('LR', true)}
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                layoutDirection === 'LR'
+                  ? 'bg-sky-500/20 text-sky-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="좌→우 레이아웃"
             >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>전체 복구 ({killedCount})</span>
+              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>LR</span>
             </button>
+            <button
+              type="button"
+              data-testid="layout-dir-tb"
+              aria-pressed={layoutDirection === 'TB'}
+              onClick={() => onDirectionChange('TB', true)}
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                layoutDirection === 'TB'
+                  ? 'bg-sky-500/20 text-sky-200'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="위→아래 레이아웃"
+            >
+              <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>TB</span>
+            </button>
+          </div>
+
+          {canvasSize.width >= 600 && (
+            <div className="flex items-center gap-3 rounded-xl border border-slate-800/90 bg-[#0d141f]/90 px-3 py-2 text-[11px] text-slate-300 backdrop-blur">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3.5 bg-slate-400" />
+                sync
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3.5 border-t-2 border-dashed border-orange-400" />
+                async
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3.5 bg-sky-400" />
+                크리티컬
+              </span>
+            </div>
           )}
         </Panel>
 
-        {/* Top-right compact legend (only when canvas has room) */}
-        {canvasSize.width >= 540 && (
-          <Panel
-            position="top-right"
-            className="!m-2 flex items-center gap-3 rounded-xl border border-slate-800 bg-[#0d131c]/90 px-3 py-2 text-xs text-slate-300 backdrop-blur"
+        {/* Always-Visible Bottom-Right Action Buttons: [화면 맞춤] [장애 초기화] */}
+        <Panel position="bottom-right" className="!m-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="canvas-fit-view"
+            onClick={() => runFitView(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700/90 bg-[#0e1520]/95 px-3.5 py-2 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur transition-colors hover:border-sky-500/60 hover:bg-[#152030]"
           >
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-slate-400" />
-              sync
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t-2 border-dashed border-orange-400" />
-              async
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-sky-400" />
-              크리티컬
-            </span>
-          </Panel>
-        )}
+            <Maximize2 className="h-4 w-4 text-sky-400" aria-hidden="true" />
+            <span>화면 맞춤</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="canvas-reset-killed"
+            onClick={onResetKilled}
+            disabled={killedCount === 0}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur transition-colors ${
+              killedCount > 0
+                ? 'border-emerald-500/50 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/28'
+                : 'border-slate-800 bg-[#0e1520]/85 text-slate-500 disabled:cursor-not-allowed'
+            }`}
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <span>{killedCount > 0 ? `장애 초기화 (${killedCount})` : '장애 초기화'}</span>
+          </button>
+        </Panel>
       </ReactFlow>
     </div>
   );
