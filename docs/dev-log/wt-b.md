@@ -41,3 +41,25 @@
 - 현재 브랜치(`feat/canvas-ui`)의 `worker/index.ts`는 `/api/health`만 제공하는 스텁 상태이므로, `/api/generate`, `/api/harness/*`, `/api/snapshots`, `/api/eval`의 실제 백엔드 연동은 WT-A 머지 후 통합 검증이 필요합니다(UI 단위/통합 테스트에서는 `contracts.ts` 스키마 기반 응답으로 전 경로 검증 완료).
 - Vite 프로덕션 번들 크기가 React Flow + Dagre 포함 718.85 kB(gzip 225.50 kB)로 500 kB 경고가 표시됩니다. 필요 시 코디네이터가 `vite.config.ts`에서 `manualChunks`/코드 분할을 설정하면 경고를 제거할 수 있습니다(루트 설정 수정 금지 규칙 준수를 위해 변경하지 않음).
 - **코디네이터 요청**: 없음 (단, `shared/dsl/patch.ts` 52행 `if (replicas)`는 추후 `if (replicas !== undefined)`로 다듬으면 `replicas: 0`을 직접 넘기는 호출에서도 `applyPatch` 단독으로 차단할 수 있습니다. UI 측에서는 `ArchPatchSchema` 사전 검증으로 이미 처리 완료했습니다.)
+
+## 5. 후속 수정 — 아이패드/모바일 초기 가독성·터치 영역·반응형 레이아웃 (`main` 머지 후)
+- **원인**: 8노드 가로(`LR`) 그래프를 초기 `fitView`로 강제 축소하면서 `1024x768`에서 배율이 ~0.2x까지 떨어져 노드 폭 ~45px, 글자 판독 불가, Kill 버튼 터치 불가 문제가 발생했습니다.
+- **수정 내용**:
+  - `web/src/lib/layout.ts`: `chooseLayoutDirection(w, h)` 도입 — 좁거나 세로로 긴 캔버스(`w < 680` 또는 `h > w * 1.05`)는 `TB`(위→아래), 넓은 데스크톱 캔버스는 `LR`(좌→우)로 전환. `computeReadableViewport`로 초기 배율 하한(`READABLE_MIN_ZOOM = 1`)을 보장해 넘치는 영역은 팬으로 탐색하고, `"전체 보기"` 버튼 클릭 시 `minReadableZoom = 0.15`로 전체 그래프를 한눈에 볼 수 있게 유지.
+  - `web/src/components/ArchNodeCard.tsx`: 노드 카드 폭 `248px`, 최소 텍스트 `12px`(제목 `14px`), Kill 버튼 `h-[46px] min-w-[58px]`, `TB`/`LR`에 따라 `Handle` 위치(`Top`/`Bottom` vs `Left`/`Right`) 동적 전환.
+  - `web/src/components/ArchCanvas.tsx`: `ResizeObserver` + `resize`/`orientationchange` 감지로 캔버스 크기·화면 회전 변경 시 레이아웃 방향과 뷰포트를 자동 재계산. 캔버스 폭 `< 640px`에서 미니맵 숨김, 상단 툴바 `"자동 정렬"`·`"전체 보기"` 버튼 44px 터치 타깃 적용.
+  - `web/src/components/KpiHud.tsx`, `web/src/App.tsx`: `1024px+`에서 KPI HUD를 7열 1줄 스트립(`81px` 높이)으로 축소하고, 1024px 좌우 패널 폭(`248px`/`304px`)과 우측 탭 한 줄 정렬을 조정해 캔버스 높이를 `531px → 627px`로 확보.
+- **실제 브라우저(Headless Chrome + Vite Preview) 측정 결과** (콘솔 오류 0건, 실시간 리사이즈 `390x844 → 1440x900 → 1024x768` 방향 자동 전환 및 `"전체 보기"` `zoom: 0.371` 확인):
+
+| 뷰포트 | 방향 | 초기 배율 | 캔버스 크기 | KPI 높이 | 미니맵 | 노드 실측 | Kill 버튼 실측 | 텍스트 실측 (최소/제목) | 가로 넘침 |
+|---|---|---|---|---|---|---|---|---|---|
+| `1440x900` | `LR` | `1.000` | `768×751` | `89px` | 표시 | `248×138px` | `58×46px` | `12.0px / 14.0px` | `false` (`1440/1440`) |
+| `1024x768` | `TB` | `1.000` | `472×627` | `81px` | 숨김 | `248×138px` | `58×46px` | `12.0px / 14.0px` | `false` (`1024/1024`) |
+| `768x1024` | `TB` | `1.000` | `768×822` | `89px` | 표시 | `248×138px` | `58×46px` | `12.0px / 14.0px` | `false` (`768/768`) |
+| `390x844` | `TB` | `1.000` | `390×642` | `89px` | 숨김 | `248×138px` | `58×46px` | `12.0px / 14.0px` | `false` (`390/390`) |
+
+- **검증 결과**:
+  - `npm run typecheck`: 통과 (0 errors)
+  - `npm run test`: 통과 — 8개 테스트 파일, 108개 테스트 전부 통과 (`web/src/__tests__/layout.test.tsx` 5건, `web/src/__tests__/app.test.tsx` 8건 포함)
+  - `npm run build`: 통과 (`dist/index.html`, CSS 65.10 kB, JS 722.51 kB)
+

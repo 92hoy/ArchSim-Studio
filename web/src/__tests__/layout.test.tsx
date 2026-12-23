@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
+import { Position } from '@xyflow/react';
 import { PRESET_IDS, PRESETS } from '@shared/dsl';
 import { simulate } from '@shared/simulator';
 import { describe, expect, it } from 'vitest';
-import { buildFlowGraph, computeDagreLayout } from '../lib/layout';
+import {
+  buildFlowGraph,
+  chooseLayoutDirection,
+  computeDagreLayout,
+  computeReadableViewport,
+  READABLE_MIN_ZOOM,
+} from '../lib/layout';
 
 describe('dagre layout & flow graph mapping', () => {
   it('computes left-to-right (LR) positions for all 3 presets', () => {
@@ -75,5 +82,49 @@ describe('dagre layout & flow graph mapping', () => {
 
     const brokenEdge = edges.find((e) => e.id === 'order-api-order-db')!;
     expect((brokenEdge.data as { broken: boolean }).broken).toBe(true);
+  });
+
+  it('picks TB layout for narrow/tall canvases and LR for wide desktop canvases', () => {
+    expect(chooseLayoutDirection(390, 650)).toBe('TB');
+    expect(chooseLayoutDirection(472, 652)).toBe('TB');
+    expect(chooseLayoutDirection(768, 840)).toBe('TB');
+    expect(chooseLayoutDirection(768, 760)).toBe('LR');
+  });
+
+  it('computes top-to-bottom (TB) layout with Top/Bottom handles and readable zoom floor', () => {
+    const preset = PRESETS['commerce-500k'];
+    const positions = computeDagreLayout(preset.spec, 'TB');
+    const clientNode = preset.spec.nodes.find((n) => n.type === 'client')!;
+    const dbNode = preset.spec.nodes.find((n) => n.type === 'db')!;
+    expect(positions[clientNode.id]!.y).toBeLessThan(positions[dbNode.id]!.y);
+
+    const { nodes } = buildFlowGraph({
+      spec: preset.spec,
+      simResult: simulate(preset.spec, preset.workload),
+      positions,
+      selectedNodeId: null,
+      direction: 'TB',
+      onToggleKill: () => {},
+      onSelect: () => {},
+    });
+    expect(nodes[0]!.sourcePosition).toBe(Position.Bottom);
+    expect(nodes[0]!.targetPosition).toBe(Position.Top);
+
+    for (const [w, h, dir] of [
+      [768, 760, 'LR'],
+      [472, 652, 'TB'],
+      [768, 840, 'TB'],
+      [390, 650, 'TB'],
+    ] as const) {
+      const dirPos = computeDagreLayout(preset.spec, dir);
+      const vp = computeReadableViewport({
+        spec: preset.spec,
+        positions: dirPos,
+        canvasWidth: w,
+        canvasHeight: h,
+        direction: dir,
+      });
+      expect(vp.zoom).toBeGreaterThanOrEqual(READABLE_MIN_ZOOM);
+    }
   });
 });

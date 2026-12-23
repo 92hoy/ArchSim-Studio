@@ -33,26 +33,27 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
     <section
       aria-label="실시간 시뮬레이션 KPI"
       data-testid="kpi-hud"
-      className="shrink-0 border-b border-slate-800/90 bg-[#0d131c] px-3 py-2"
+      className="shrink-0 border-b border-slate-800/90 bg-[#0d131c] px-2.5 py-1.5 xl:px-3 xl:py-2"
     >
-      <div className="flex gap-2 overflow-x-auto pb-0.5 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0 xl:grid-cols-7">
+      {/* Single-row strip on mobile/iPad (scrolls cleanly inside HUD) and 7-col single-row grid from 1024px+ */}
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 lg:grid lg:grid-cols-7 lg:overflow-visible lg:pb-0 xl:gap-2">
         {/* 1. Availability */}
         <div
           data-testid="kpi-availability"
-          className={`min-w-[132px] shrink-0 rounded-lg border px-2.5 py-2 sm:min-w-0 ${
+          className={`min-w-[130px] shrink-0 rounded-lg border px-2.5 py-1.5 lg:min-w-0 xl:py-2 ${
             availCritical
               ? 'border-rose-500/50 bg-rose-950/30'
               : 'border-slate-800 bg-[#111822]'
           }`}
         >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>가용성</span>
-            <Activity className={`h-3.5 w-3.5 ${availCritical ? 'text-rose-400' : 'text-emerald-400'}`} aria-hidden="true" />
+            <span className="truncate">가용성</span>
+            <Activity className={`h-3.5 w-3.5 shrink-0 ${availCritical ? 'text-rose-400' : 'text-emerald-400'}`} aria-hidden="true" />
           </div>
-          <div className={`mt-1 text-sm font-bold tabular-nums ${availCritical ? 'text-rose-200' : 'text-emerald-300'}`}>
+          <div className={`mt-0.5 text-sm font-bold tabular-nums ${availCritical ? 'text-rose-200' : 'text-emerald-300'}`}>
             {formatAvailability(simResult.availability)}
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-slate-400">
+          <div className="truncate text-[10px] text-slate-400">
             {simResult.syncAlive ? '동기 경로 정상' : '동기 경로 단절'}
           </div>
         </div>
@@ -60,34 +61,37 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
         {/* 2. p95 Latency */}
         <div
           data-testid="kpi-p95"
-          className={`min-w-[132px] shrink-0 rounded-lg border px-2.5 py-2 sm:min-w-0 ${
+          className={`min-w-[126px] shrink-0 rounded-lg border px-2.5 py-1.5 lg:min-w-0 xl:py-2 ${
             p95Critical
               ? 'border-amber-500/50 bg-amber-950/25'
               : 'border-slate-800 bg-[#111822]'
           }`}
         >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>p95 지연</span>
-            <Clock className={`h-3.5 w-3.5 ${p95Critical ? 'text-amber-400' : 'text-sky-400'}`} aria-hidden="true" />
+            <span className="truncate">p95 지연</span>
+            <Clock className={`h-3.5 w-3.5 shrink-0 ${p95Critical ? 'text-amber-400' : 'text-sky-400'}`} aria-hidden="true" />
           </div>
-          <div className={`mt-1 text-sm font-bold tabular-nums ${p95Critical ? 'text-amber-200' : 'text-slate-100'}`}>
+          <div className={`mt-0.5 text-sm font-bold tabular-nums ${p95Critical ? 'text-amber-200' : 'text-slate-100'}`}>
             {formatMs(simResult.p95Ms)}
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-slate-400">
+          <div className="truncate text-[10px] text-slate-400">
             경로 {simResult.criticalPath.length}홉
           </div>
         </div>
 
         {/* 3. Peak TPS */}
-        <div data-testid="kpi-peak-tps" className="min-w-[132px] shrink-0 rounded-lg border border-slate-800 bg-[#111822] px-2.5 py-2 sm:min-w-0">
+        <div
+          data-testid="kpi-peak-tps"
+          className="min-w-[126px] shrink-0 rounded-lg border border-slate-800 bg-[#111822] px-2.5 py-1.5 lg:min-w-0 xl:py-2"
+        >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>Peak TPS</span>
-            <TrendingUp className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <span className="truncate">Peak TPS</span>
+            <TrendingUp className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
           </div>
-          <div className="mt-1 text-sm font-bold tabular-nums text-sky-200">
+          <div className="mt-0.5 text-sm font-bold tabular-nums text-sky-200">
             {formatTps(simResult.peakTps)} req/s
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-slate-400">시뮬레이터 계산값</div>
+          <div className="truncate text-[10px] text-slate-400">시뮬레이터 계산</div>
         </div>
 
         {/* 4. Max Utilization / Bottleneck */}
@@ -96,7 +100,7 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
           data-testid="kpi-max-util"
           disabled={!bottleneckNode}
           onClick={() => bottleneckNode && onSelectNode(bottleneckNode.id)}
-          className={`min-w-[136px] shrink-0 rounded-lg border px-2.5 py-2 text-left transition-colors sm:min-w-0 ${
+          className={`min-w-[132px] shrink-0 rounded-lg border px-2.5 py-1.5 text-left transition-colors lg:min-w-0 xl:py-2 ${
             utilCritical
               ? 'border-red-500/60 bg-red-950/30 hover:bg-red-950/45'
               : utilWarn
@@ -105,20 +109,20 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
           }`}
         >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>최대 포화도</span>
+            <span className="truncate">최대 포화도</span>
             <Gauge
-              className={`h-3.5 w-3.5 ${utilCritical ? 'text-red-400' : utilWarn ? 'text-amber-400' : 'text-emerald-400'}`}
+              className={`h-3.5 w-3.5 shrink-0 ${utilCritical ? 'text-red-400' : utilWarn ? 'text-amber-400' : 'text-emerald-400'}`}
               aria-hidden="true"
             />
           </div>
           <div
-            className={`mt-1 text-sm font-bold tabular-nums ${
+            className={`mt-0.5 text-sm font-bold tabular-nums ${
               utilCritical ? 'text-red-200' : utilWarn ? 'text-amber-200' : 'text-slate-100'
             }`}
           >
             {formatPercent(simResult.maxUtilization, 1)}
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-slate-400">
+          <div className="truncate text-[10px] text-slate-400">
             병목: {bottleneckNode ? bottleneckNode.label : '없음'}
           </div>
         </button>
@@ -132,24 +136,24 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
             const firstSpof = simResult.spofIds[0];
             if (firstSpof) onSelectNode(firstSpof);
           }}
-          className={`min-w-[126px] shrink-0 rounded-lg border px-2.5 py-2 text-left transition-colors sm:min-w-0 ${
+          className={`min-w-[118px] shrink-0 rounded-lg border px-2.5 py-1.5 text-left transition-colors lg:min-w-0 xl:py-2 ${
             spofCount > 0
               ? 'border-amber-500/50 bg-amber-950/25 hover:bg-amber-950/40'
               : 'border-slate-800 bg-[#111822]'
           }`}
         >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>SPOF 수</span>
+            <span className="truncate">SPOF 수</span>
             {spofCount > 0 ? (
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
             ) : (
-              <ShieldAlert className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
             )}
           </div>
-          <div className={`mt-1 text-sm font-bold tabular-nums ${spofCount > 0 ? 'text-amber-200' : 'text-emerald-300'}`}>
+          <div className={`mt-0.5 text-sm font-bold tabular-nums ${spofCount > 0 ? 'text-amber-200' : 'text-emerald-300'}`}>
             {spofCount}개
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-slate-400">
+          <div className="truncate text-[10px] text-slate-400">
             {spofCount > 0 ? simResult.spofIds.join(', ') : '단일 장애점 없음'}
           </div>
         </button>
@@ -157,17 +161,17 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
         {/* 6. Monthly Cost */}
         <div
           data-testid="kpi-cost"
-          className="min-w-[138px] shrink-0 rounded-lg border border-slate-800 bg-[#111822] px-2.5 py-2 sm:min-w-0"
+          className="min-w-[130px] shrink-0 rounded-lg border border-slate-800 bg-[#111822] px-2.5 py-1.5 lg:min-w-0 xl:py-2"
           title={`컴퓨팅 ${formatUsd(simResult.cost.compute)} · 스토리지 ${formatUsd(simResult.cost.storage)} · 이그레스 ${formatUsd(simResult.cost.egress)}`}
         >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>예상 월 비용</span>
-            <DollarSign className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+            <span className="truncate">예상 월 비용</span>
+            <DollarSign className="h-3.5 w-3.5 shrink-0 text-teal-400" aria-hidden="true" />
           </div>
-          <div className="mt-1 text-sm font-bold tabular-nums text-slate-100">
+          <div className="mt-0.5 text-sm font-bold tabular-nums text-slate-100">
             {formatUsd(simResult.cost.total)}/월
           </div>
-          <div className="mt-0.5 truncate text-[10px] text-slate-400 tabular-nums">
+          <div className="truncate text-[10px] text-slate-400 tabular-nums">
             컴퓨팅 {formatUsd(simResult.cost.compute)} · 전송 {formatUsd(simResult.cost.egress)}
           </div>
         </div>
@@ -175,20 +179,20 @@ export function KpiHud({ spec, simResult, onSelectNode }: KpiHudProps) {
         {/* 7. Async Latency & Backlog */}
         <div
           data-testid="kpi-async"
-          className={`min-w-[138px] shrink-0 rounded-lg border px-2.5 py-2 sm:min-w-0 ${
+          className={`min-w-[132px] shrink-0 rounded-lg border px-2.5 py-1.5 lg:min-w-0 xl:py-2 ${
             hasBacklog
               ? 'border-orange-500/50 bg-orange-950/25'
               : 'border-slate-800 bg-[#111822]'
           }`}
         >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>비동기 지연·적체</span>
-            <Layers className={`h-3.5 w-3.5 ${hasBacklog ? 'text-orange-400' : 'text-slate-400'}`} aria-hidden="true" />
+            <span className="truncate">비동기 지연·적체</span>
+            <Layers className={`h-3.5 w-3.5 shrink-0 ${hasBacklog ? 'text-orange-400' : 'text-slate-400'}`} aria-hidden="true" />
           </div>
-          <div className={`mt-1 text-sm font-bold tabular-nums ${hasBacklog ? 'text-orange-200' : 'text-slate-100'}`}>
+          <div className={`mt-0.5 text-sm font-bold tabular-nums ${hasBacklog ? 'text-orange-200' : 'text-slate-100'}`}>
             {simResult.asyncLatencyMs === null ? '큐 없음' : formatMs(simResult.asyncLatencyMs)}
           </div>
-          <div className={`mt-0.5 truncate text-[10px] tabular-nums ${hasBacklog ? 'text-orange-300 font-medium' : 'text-slate-400'}`}>
+          <div className={`truncate text-[10px] tabular-nums ${hasBacklog ? 'font-medium text-orange-300' : 'text-slate-400'}`}>
             {simResult.asyncLatencyMs === null
               ? '동기 전용 구조'
               : hasBacklog

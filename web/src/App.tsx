@@ -20,7 +20,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { KpiHud } from './components/KpiHud';
 import { McpModal } from './components/McpModal';
 import { SnapshotModal } from './components/SnapshotModal';
-import { computeDagreLayout, type LayoutPosition } from './lib/layout';
+import { computeDagreLayout, type LayoutDirection, type LayoutPosition } from './lib/layout';
 
 type RightTab = 'inspector' | 'harness' | 'eval';
 type MobileView = 'canvas' | 'controls' | 'inspector' | 'harness' | 'eval';
@@ -35,8 +35,9 @@ export function App() {
   const [workload, setWorkload] = useState<Workload>(() => ({ ...initialPreset.workload }));
   const [killed, setKilled] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [layoutDirection, setLayoutDirection] = useState<LayoutDirection>('LR');
   const [positions, setPositions] = useState<Record<string, LayoutPosition>>(() =>
-    computeDagreLayout(initialPreset.spec),
+    computeDagreLayout(initialPreset.spec, 'LR'),
   );
   const [layoutVersion, setLayoutVersion] = useState(0);
 
@@ -58,24 +59,28 @@ export function App() {
   const simResult = useMemo(() => simulate(spec, workload, { killed }), [spec, workload, killed]);
   const diagnoses = useMemo(() => diagnose(spec, workload, { killed }), [spec, workload, killed]);
 
-  const applySpecWithLayout = useCallback((nextSpec: ArchSpec, preservePositions = false) => {
-    setSpec(nextSpec);
-    setKilled((prev) => prev.filter((id) => nextSpec.nodes.some((n) => n.id === id)));
-    setSelectedNodeId((prev) => (prev && nextSpec.nodes.some((n) => n.id === prev) ? prev : null));
-    if (preservePositions) {
-      const fresh = computeDagreLayout(nextSpec);
-      setPositions((prev) => {
-        const merged: Record<string, LayoutPosition> = {};
-        for (const n of nextSpec.nodes) {
-          merged[n.id] = prev[n.id] ?? fresh[n.id] ?? { x: 0, y: 0 };
-        }
-        return merged;
-      });
-    } else {
-      setPositions(computeDagreLayout(nextSpec));
-      setLayoutVersion((v) => v + 1);
-    }
-  }, []);
+  const applySpecWithLayout = useCallback(
+    (nextSpec: ArchSpec, preservePositions = false, dirOverride?: LayoutDirection) => {
+      const dir = dirOverride ?? layoutDirection;
+      setSpec(nextSpec);
+      setKilled((prev) => prev.filter((id) => nextSpec.nodes.some((n) => n.id === id)));
+      setSelectedNodeId((prev) => (prev && nextSpec.nodes.some((n) => n.id === prev) ? prev : null));
+      if (preservePositions) {
+        const fresh = computeDagreLayout(nextSpec, dir);
+        setPositions((prev) => {
+          const merged: Record<string, LayoutPosition> = {};
+          for (const n of nextSpec.nodes) {
+            merged[n.id] = prev[n.id] ?? fresh[n.id] ?? { x: 0, y: 0 };
+          }
+          return merged;
+        });
+      } else {
+        setPositions(computeDagreLayout(nextSpec, dir));
+        setLayoutVersion((v) => v + 1);
+      }
+    },
+    [layoutDirection],
+  );
 
   const handleSelectPreset = useCallback(
     (id: PresetId) => {
@@ -121,9 +126,21 @@ export function App() {
   }, []);
 
   const handleAutoLayout = useCallback(() => {
-    setPositions(computeDagreLayout(spec));
+    setPositions(computeDagreLayout(spec, layoutDirection));
     setLayoutVersion((v) => v + 1);
-  }, [spec]);
+  }, [spec, layoutDirection]);
+
+  const handleDirectionChange = useCallback(
+    (nextDir: LayoutDirection) => {
+      setLayoutDirection((prevDir) => {
+        if (prevDir === nextDir) return prevDir;
+        setPositions(computeDagreLayout(spec, nextDir));
+        setLayoutVersion((v) => v + 1);
+        return nextDir;
+      });
+    },
+    [spec],
+  );
 
   const handleLoadedSnapshot = useCallback(
     (snapshot: Snapshot) => {
@@ -207,7 +224,7 @@ export function App() {
           aria-label="시뮬레이션 제어 패널"
           className={`${
             mobileView === 'controls' ? 'flex w-full' : 'hidden'
-          } lg:flex lg:w-[264px] xl:w-[300px] shrink-0 flex-col border-r border-slate-800/90 bg-[#0b1018]`}
+          } lg:flex lg:w-[248px] xl:w-[296px] shrink-0 flex-col border-r border-slate-800/90 bg-[#0b1018]`}
         >
           <ControlPanel
             spec={spec}
@@ -236,6 +253,7 @@ export function App() {
             spec={spec}
             simResult={simResult}
             positions={positions}
+            layoutDirection={layoutDirection}
             selectedNodeId={selectedNodeId}
             killedCount={killed.length}
             layoutVersion={layoutVersion}
@@ -244,6 +262,7 @@ export function App() {
             onResetKilled={handleResetKilled}
             onUpdateNodePosition={handleUpdateNodePosition}
             onAutoLayout={handleAutoLayout}
+            onDirectionChange={handleDirectionChange}
           />
 
           {/* Mobile/Tablet Quick Open Inspector pill when a node is selected */}
@@ -268,7 +287,7 @@ export function App() {
             mobileView === 'inspector' || mobileView === 'harness' || mobileView === 'eval'
               ? 'flex w-full'
               : 'hidden'
-          } lg:flex lg:w-[336px] xl:w-[380px] shrink-0 flex-col border-l border-slate-800/90 bg-[#0b1018]`}
+          } lg:flex lg:w-[304px] xl:w-[376px] shrink-0 flex-col border-l border-slate-800/90 bg-[#0b1018]`}
         >
           {/* Desktop Right Panel Tabs */}
           <div
@@ -282,13 +301,13 @@ export function App() {
               aria-selected={rightTab === 'inspector'}
               data-testid="tab-inspector"
               onClick={() => setRightTab('inspector')}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 text-[11px] font-semibold transition-colors xl:gap-1.5 xl:px-2 xl:text-xs ${
                 rightTab === 'inspector'
                   ? 'bg-sky-500/18 text-sky-200 border border-sky-500/40'
                   : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
               }`}
             >
-              <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+              <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>인스펙터</span>
             </button>
             <button
@@ -297,13 +316,13 @@ export function App() {
               aria-selected={rightTab === 'harness'}
               data-testid="tab-harness"
               onClick={() => setRightTab('harness')}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 text-[11px] font-semibold transition-colors xl:gap-1.5 xl:px-2 xl:text-xs ${
                 rightTab === 'harness'
                   ? 'bg-emerald-500/18 text-emerald-200 border border-emerald-500/40'
                   : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>AI 하네스</span>
             </button>
             <button
@@ -312,13 +331,13 @@ export function App() {
               aria-selected={rightTab === 'eval'}
               data-testid="tab-eval"
               onClick={() => setRightTab('eval')}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 text-[11px] font-semibold transition-colors xl:gap-1.5 xl:px-2 xl:text-xs ${
                 rightTab === 'eval'
                   ? 'bg-amber-500/18 text-amber-200 border border-amber-500/40'
                   : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>AI 신뢰·Eval</span>
             </button>
           </div>
