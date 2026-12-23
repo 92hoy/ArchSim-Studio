@@ -14,7 +14,7 @@ export const PRESET_LABELS: Record<PresetId, { full: string; hint: string }> = {
   'url-shortener': { full: 'URL 단축기', hint: '읽기가 대부분인 단순한 구조' },
 };
 
-const EXAMPLES = ['하루 100만 명이 쓰는 동영상 스트리밍', '선착순 티켓 예매, 순간 폭주를 큐로 흡수', '사내 공지 게시판, 비용 최소'];
+const EXAMPLES = ['하루 100만 명이 쓰는 동영상 스트리밍', '선착순 티켓 예매, 순간 폭주를 큐로 흡수', '10만 DAU 단축 URL 서비스'];
 
 export interface TopBarHandle {
   openPrompt: () => void;
