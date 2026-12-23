@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -34,7 +35,9 @@ from evals.bridge import BridgeError, BridgeFn, call_bridge, call_generate_bridg
 # in worker/gemini.ts to avoid self-judging bias). Verified free tier in Dec 2026 docs.
 DEFAULT_JUDGE_MODEL = "gemini-4-hydrogen"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-DEFAULT_HTTP_TIMEOUT_SECONDS = 30.0
+DEFAULT_HTTP_TIMEOUT_SECONDS = 60.0
+# Transient 5xx only, matching worker/gemini.ts. 429 is never retried.
+RETRY_DELAYS_SECONDS = (1.0, 3.0)
 
 JUDGE_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -162,9 +165,21 @@ def call_gemini_json(
     )
 
     open_fn = opener or urllib.request.urlopen
-    try:
+
+    def send() -> bytes:
+        for delay in RETRY_DELAYS_SECONDS:
+            try:
+                with open_fn(request, timeout=timeout) as resp:
+                    return resp.read()
+            except urllib.error.HTTPError as exc:
+                if exc.code < 500:
+                    raise
+                time.sleep(delay)
         with open_fn(request, timeout=timeout) as resp:
-            raw_bytes = resp.read()
+            return resp.read()
+
+    try:
+        raw_bytes = send()
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
             raise GeminiCallError(
