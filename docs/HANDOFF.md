@@ -37,6 +37,9 @@ Wave 0~2 완료. 라이브: https://archsim-studio.hoy9209.workers.dev · MCP: `
 - Rate Limit은 라이브에서 동작을 확인했다. Cloudflare의 근사 제한이라 동시 요청은 한도(IP당 60초 20회)를 넘을 수 있다.
 
 ## AI 기능 켜기
+브라우저만으로: 저장소 시크릿 `GEMINI_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`를 등록하고 Actions에서 `setup-ai`를 실행한다. 시드 로그의 표본 4건이 `통과`인지 본다.
+
+로컬에서:
 1. `npx wrangler secret put GEMINI_API_KEY`
 2. `GEMINI_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`를 환경변수로 두고 `npm run seed:vectorize`. 표본 유사도 4건이 모두 `통과`인지 확인한다.
 3. 선택: Worker와 GitHub Actions에 같은 `EVAL_INGEST_TOKEN`을 등록하면 Eval 결과가 UI에 표시된다.
