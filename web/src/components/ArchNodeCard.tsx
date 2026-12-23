@@ -21,16 +21,16 @@ function ArchNodeCardInner({ data, selected }: NodeProps<ArchFlowNode>) {
   const utilPct = Math.min(100, Math.max(0, metrics.utilization * 100));
 
   const cardBorder = isKilled
-    ? 'border-rose-500/80 border-dashed bg-[#170e14]/95'
+    ? 'border-rose-500/80 border-dashed bg-[#170e14]'
     : isCascadeDown
-      ? 'border-rose-400/70 bg-[#171017]/95'
+      ? 'border-rose-400/70 bg-[#171017]'
       : isOverloaded
-        ? 'border-red-500/90 bg-[#1a1014]/95 shadow-[0_0_0_1px_rgba(239,68,68,0.45)]'
+        ? 'border-red-500/90 bg-[#1a1014] shadow-[0_0_0_1px_rgba(239,68,68,0.45)]'
         : selected
           ? 'border-sky-400 bg-[#111c2b] shadow-[0_0_0_2px_rgba(56,189,248,0.38)]'
           : isCriticalPath
             ? 'border-sky-400/60 bg-[#101824]'
-            : `${visual.borderClass} bg-[#0e1520]/95`;
+            : `${visual.borderClass} bg-[#0e1520]`;
 
   const barColor = isKilled
     ? 'bg-slate-600'
@@ -62,7 +62,7 @@ function ArchNodeCardInner({ data, selected }: NodeProps<ArchFlowNode>) {
       data-down={metrics.down ? 'true' : 'false'}
       data-overloaded={isOverloaded ? 'true' : 'false'}
       onClick={() => onSelect(archNode.id)}
-      className={`group relative flex h-[96px] w-[248px] flex-col justify-between overflow-hidden rounded-xl border text-left transition-colors ${cardBorder} ${
+      className={`group relative flex h-[96px] w-[248px] flex-col justify-between overflow-hidden rounded-xl border text-left ${cardBorder} ${
         isCompact ? 'px-2.5 py-2' : 'px-2.5 py-1.5'
       }`}
     >

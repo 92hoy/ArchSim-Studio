@@ -91,6 +91,11 @@
   pointer-events: none;
 }
 
+/* The endless dash animation repaints the whole edge layer; pause it while the canvas moves. */
+[data-interacting="true"] .react-flow__edge-path {
+  animation-play-state: paused !important;
+}
+
 .react-flow__controls {
   background: #0e1520 !important;
   border: 1px solid rgba(148, 163, 184, 0.22) !important;

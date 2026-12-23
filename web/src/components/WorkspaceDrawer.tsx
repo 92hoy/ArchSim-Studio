@@ -106,7 +106,7 @@ export function WorkspaceDrawer({
         aria-label={activeTab === 'inspector' ? '노드 인스펙터' : 'AI 자동 개선'}
         data-testid="workspace-drawer"
         data-drawer-mode="slide-over"
-        className="fixed inset-0 z-40 flex justify-end bg-black/55 backdrop-blur-[1px]"
+        className="fixed inset-0 z-40 flex justify-end bg-black/55"
         onClick={onClose}
       >
         <div
@@ -131,7 +131,7 @@ export function WorkspaceDrawer({
         aria-label={activeTab === 'inspector' ? '노드 인스펙터 바텀 시트' : 'AI 자동 개선 바텀 시트'}
         data-testid="workspace-bottom-sheet"
         data-drawer-mode="bottom-sheet"
-        className="fixed inset-0 z-40 flex flex-col justify-end bg-black/60 backdrop-blur-[1px]"
+        className="fixed inset-0 z-40 flex flex-col justify-end bg-black/60"
         onClick={onClose}
       >
         <div

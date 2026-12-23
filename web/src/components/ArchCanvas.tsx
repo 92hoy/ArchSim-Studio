@@ -3,11 +3,14 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  type CoordinateExtent,
+  type EdgeTypes,
   type NodeTypes,
   type OnNodesChange,
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  SmoothStepEdge,
   useOptionsStore,
   type Viewport,
 } from '@xyflow/react';
@@ -16,13 +19,14 @@ import type { SimResult } from '@shared/simulator';
 import { ArrowDownUp, ArrowLeftRight, Maximize2, RotateCcw } from 'lucide-react';
 import {
   type ArchFlowNode,
-  buildFlowGraph,
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
   chooseLayoutDirection,
   computeFitViewport,
+  computeStableTranslateExtent,
   computeTranslateExtent,
   constrainViewportToNodes,
+  createFlowGraphBuilder,
   focusNodeInViewport,
   type LayoutDirection,
   type LayoutPosition,
@@ -48,6 +52,12 @@ const nodeTypes: NodeTypes = {
   archNode: ArchNodeCard,
 };
 
+const edgeTypes: EdgeTypes = {
+  smoothstep: SmoothStepEdge,
+};
+
+const proOptions = { hideAttribution: true };
+
 const selectPanZoom = (s: { panZoom: { syncViewport: (vp: Viewport) => void } | null }) => s.panZoom;
 
 function ArchCanvasInner({
@@ -67,11 +77,15 @@ function ArchCanvasInner({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panZoom = useOptionsStore(selectPanZoom);
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
-  const [resizeTick, setResizeTick] = useState(0);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
 
   const latestRef = useRef({ positions, canvasSize, selectedNodeId, viewport, panZoom });
   latestRef.current = { positions, canvasSize, selectedNodeId, viewport, panZoom };
+
+  // True while a node drag, pan, pinch or wheel gesture is running. Kept in a ref so that
+  // starting or ending a gesture does not itself re-render the canvas.
+  const interactingRef = useRef(false);
+  const measureRef = useRef<(() => void) | null>(null);
 
   const prevSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const prevDirRef = useRef<LayoutDirection>(layoutDirection);
@@ -81,19 +95,22 @@ function ArchCanvasInner({
     if (!el) return;
 
     const measure = () => {
+      // iPad Safari resizes the page when its toolbar collapses; never re-layout mid-gesture.
+      // endInteraction() measures again.
+      if (interactingRef.current) return;
       const rect = el.getBoundingClientRect();
       const width = Math.round(rect.width);
       const height = Math.round(rect.height);
       if (width <= 0 || height <= 0) return;
       setCanvasSize((prev) => {
         if (Math.abs(prev.width - width) < 4 && Math.abs(prev.height - height) < 4) return prev;
-        setResizeTick((t) => t + 1);
         return { width, height };
       });
       const nextDir = chooseLayoutDirection(width, height);
       onDirectionChange(nextDir, false);
     };
 
+    measureRef.current = measure;
     measure();
     const observer = new ResizeObserver(() => measure());
     observer.observe(el);
@@ -107,21 +124,45 @@ function ArchCanvasInner({
     };
   }, [onDirectionChange]);
 
+  const [buildGraph] = useState(createFlowGraphBuilder);
   const { nodes, edges } = useMemo(
     () =>
-      buildFlowGraph({
+      buildGraph({
         spec,
         simResult,
         positions,
         selectedNodeId,
         direction: layoutDirection,
         onToggleKill,
-        onSelect: (id) => onSelectNode(id),
+        onSelect: onSelectNode,
       }),
-    [spec, simResult, positions, selectedNodeId, layoutDirection, onToggleKill, onSelectNode],
+    [buildGraph, spec, simResult, positions, selectedNodeId, layoutDirection, onToggleKill, onSelectNode],
   );
 
-  const translateExtent = useMemo(() => computeTranslateExtent(positions), [positions]);
+  const [translateExtent, setTranslateExtent] = useState<CoordinateExtent>(() => computeTranslateExtent(positions));
+
+  const refreshTranslateExtent = useCallback(() => {
+    if (interactingRef.current) return;
+    const { positions: curPos, canvasSize: curSize, viewport: curVp } = latestRef.current;
+    const next = computeStableTranslateExtent(curPos, curVp, curSize.width, curSize.height);
+    setTranslateExtent((prev) =>
+      prev.every((corner, i) => corner.every((v, k) => v === next[i]![k])) ? prev : next,
+    );
+  }, []);
+
+  useEffect(refreshTranslateExtent, [positions, canvasSize, viewport, refreshTranslateExtent]);
+
+  const startInteraction = useCallback(() => {
+    interactingRef.current = true;
+    containerRef.current?.setAttribute('data-interacting', 'true');
+  }, []);
+
+  const endInteraction = useCallback(() => {
+    interactingRef.current = false;
+    containerRef.current?.removeAttribute('data-interacting');
+    refreshTranslateExtent();
+    measureRef.current?.();
+  }, [refreshTranslateExtent]);
 
   const applyFittedViewport = useCallback(() => {
     const { positions: curPos, canvasSize: curSize } = latestRef.current;
@@ -135,16 +176,10 @@ function ArchCanvasInner({
     setViewport(safe);
   }, []);
 
-  // Re-fit on initial mount, preset switch, or layout direction change.
-  useEffect(() => {
-    if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
-    applyFittedViewport();
-  }, [layoutVersion, layoutDirection, applyFittedViewport]);
-
-  // React to canvas container resizes (e.g., opening/closing docked desktop drawer or window resize):
-  // - If layout direction also switched (e.g., 1024->660 LR->TB), fit the new layout first and then ensure selected node is visible.
-  // - If canvas narrowed in the same layout direction while a node is selected, pan to keep the selected node visible.
-  // - Otherwise re-fit all nodes cleanly to the new canvas dimensions.
+  // The only automatic fit. Runs on graph switch (layoutVersion), layout direction change, or a
+  // settled canvas resize; positions are read from a ref so dragging can never trigger it.
+  // - If the canvas narrowed in the same direction while a node is selected, pan to keep it visible.
+  // - Otherwise fit all nodes, then make sure the selected node is visible.
   useEffect(() => {
     if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
     const prev = prevSizeRef.current;
@@ -187,7 +222,7 @@ function ArchCanvasInner({
       return;
     }
     setViewport(baseVp);
-  }, [resizeTick, canvasSize, layoutDirection]);
+  }, [layoutVersion, canvasSize, layoutDirection]);
 
   // Also ensure a newly selected node is visible if drawer is already docked open.
   useEffect(() => {
@@ -242,6 +277,7 @@ function ArchCanvasInner({
       return;
     }
 
+    latestRef.current.viewport = clamped;
     setViewport(clamped);
   }, []);
 
@@ -271,9 +307,14 @@ function ArchCanvasInner({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         viewport={viewport}
         onViewportChange={handleViewportChange}
         onNodesChange={handleNodesChange}
+        onNodeDragStart={startInteraction}
+        onNodeDragStop={endInteraction}
+        onMoveStart={startInteraction}
+        onMoveEnd={endInteraction}
         onNodeClick={(_event, node) => onSelectNode(node.id)}
         onPaneClick={() => onSelectNode(null)}
         onlyRenderVisibleElements={false}
@@ -282,7 +323,7 @@ function ArchCanvasInner({
         translateExtent={translateExtent}
         nodesConnectable={false}
         elementsSelectable
-        proOptions={{ hideAttribution: true }}
+        proOptions={proOptions}
         className="dark"
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} color="#1b2636" />
@@ -293,7 +334,7 @@ function ArchCanvasInner({
           <div
             role="group"
             aria-label="레이아웃 방향"
-            className="inline-flex items-center rounded-xl border border-slate-800 bg-[#0d141f]/95 p-0.5 shadow-sm backdrop-blur"
+            className="inline-flex items-center rounded-xl border border-slate-800 bg-[#0d141f] p-0.5 shadow-sm"
           >
             <button
               type="button"
@@ -328,7 +369,7 @@ function ArchCanvasInner({
           </div>
 
           {canvasSize.width >= 760 && (
-            <div className="flex items-center gap-3 rounded-xl border border-slate-800/90 bg-[#0d141f]/90 px-3 py-2 text-[11px] text-slate-300 backdrop-blur">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-800/90 bg-[#0d141f] px-3 py-2 text-[11px] text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-3.5 bg-slate-400" />
                 sync
@@ -354,7 +395,7 @@ function ArchCanvasInner({
             type="button"
             data-testid="canvas-fit-view"
             onClick={applyFittedViewport}
-            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-700/90 bg-[#0e1520]/95 font-semibold text-slate-100 shadow-lg backdrop-blur transition-colors hover:border-sky-500/60 hover:bg-[#152030] ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border border-slate-700/90 bg-[#0e1520] font-semibold text-slate-100 shadow-lg transition-colors hover:border-sky-500/60 hover:bg-[#152030] ${
               isNarrowCanvas ? 'min-h-[40px] px-2.5 py-1.5 text-[11px]' : 'min-h-[44px] px-3.5 py-2 text-xs'
             }`}
           >
@@ -367,12 +408,12 @@ function ArchCanvasInner({
             data-testid="canvas-reset-killed"
             onClick={onResetKilled}
             disabled={killedCount === 0}
-            className={`inline-flex items-center gap-1.5 rounded-xl border font-semibold shadow-lg backdrop-blur transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border font-semibold shadow-lg transition-colors ${
               isNarrowCanvas ? 'min-h-[40px] px-2.5 py-1.5 text-[11px]' : 'min-h-[44px] px-3.5 py-2 text-xs'
             } ${
               killedCount > 0
                 ? 'border-emerald-500/50 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/28'
-                : 'border-slate-800 bg-[#0e1520]/85 text-slate-500 disabled:cursor-not-allowed'
+                : 'border-slate-800 bg-[#0e1520] text-slate-500 disabled:cursor-not-allowed'
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

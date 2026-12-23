@@ -12,7 +12,9 @@ import {
   chooseLayoutDirection,
   computeDagreLayout,
   computeFitViewport,
+  computeStableTranslateExtent,
   computeTranslateExtent,
+  createFlowGraphBuilder,
   constrainViewportToNodes,
   countVisibleNodes,
   DAGRE_NODESEP_LR,
@@ -333,5 +335,51 @@ describe('harness 4-stage stepper semantics', () => {
 
     const verified = computeHarnessStepper({ ...baseRun, state: 'VERIFIED' }, null);
     expect(verified.map((s) => s.status)).toEqual(['done', 'done', 'done', 'done']);
+  });
+});
+
+describe('drag stability', () => {
+  const spec = PRESETS[PRESET_IDS[0]!].spec;
+  const simResult = simulate(spec, PRESETS[PRESET_IDS[0]!].workload, { killed: [] });
+  const positions = computeDagreLayout(spec, 'LR');
+  const noop = () => {};
+  const base = { spec, simResult, positions, selectedNodeId: null, direction: 'LR' as const, onToggleKill: noop, onSelect: noop };
+
+  it('always declares measured size so React Flow never hides a node mid-drag', () => {
+    for (const n of buildFlowGraph(base).nodes) {
+      expect(n.measured).toEqual({ width: NODE_WIDTH, height: NODE_HEIGHT });
+    }
+  });
+
+  it('replaces only the dragged node object and keeps edges identical', () => {
+    const build = createFlowGraphBuilder();
+    const first = build(base);
+    const id = spec.nodes[2]!.id;
+    const p = positions[id]!;
+    const next = build({ ...base, positions: { ...positions, [id]: { x: p.x + 5, y: p.y + 5 } } });
+    expect(next.edges).toBe(first.edges);
+    next.nodes.forEach((n, i) => {
+      if (n.id === id) expect(n.position).toEqual({ x: p.x + 5, y: p.y + 5 });
+      else expect(n).toBe(first.nodes[i]);
+    });
+  });
+
+  it('matches a full rebuild after a large move and after a selection change', () => {
+    const build = createFlowGraphBuilder();
+    build(base);
+    const id = spec.nodes[2]!.id;
+    const moved = { ...base, positions: { ...positions, [id]: { x: 4000, y: 4000 } } };
+    expect(build(moved)).toEqual(buildFlowGraph(moved));
+    const selected = { ...moved, selectedNodeId: id };
+    expect(build(selected)).toEqual(buildFlowGraph(selected));
+  });
+
+  it('keeps the current view inside the pan extent so a drag cannot hop at its first frame', () => {
+    const vp = { x: 137, y: -42, zoom: 0.6 };
+    const [[x0, y0], [x1, y1]] = computeStableTranslateExtent(positions, vp, 1000, 700);
+    expect(x0).toBeLessThanOrEqual(-vp.x / vp.zoom);
+    expect(y0).toBeLessThanOrEqual(-vp.y / vp.zoom);
+    expect(x1).toBeGreaterThanOrEqual((1000 - vp.x) / vp.zoom);
+    expect(y1).toBeGreaterThanOrEqual((700 - vp.y) / vp.zoom);
   });
 });

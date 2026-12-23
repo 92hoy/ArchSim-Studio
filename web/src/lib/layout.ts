@@ -205,6 +205,30 @@ export function computeTranslateExtent(
 }
 
 /**
+ * Node-bounds extent widened to include what is currently on screen.
+ * d3-zoom snaps the viewport back inside its extent on the first pan frame, so an extent
+ * that excludes the current view makes the canvas hop the moment a drag starts.
+ */
+export function computeStableTranslateExtent(
+  positions: Record<string, LayoutPosition>,
+  viewport: Viewport,
+  canvasWidth: number,
+  canvasHeight: number,
+): CoordinateExtent {
+  const base = computeTranslateExtent(positions);
+  if (canvasWidth <= 0 || canvasHeight <= 0 || viewport.zoom <= 0) return base;
+  const left = -viewport.x / viewport.zoom;
+  const top = -viewport.y / viewport.zoom;
+  return [
+    [Math.min(base[0][0], left), Math.min(base[0][1], top)],
+    [
+      Math.max(base[1][0], left + canvasWidth / viewport.zoom),
+      Math.max(base[1][1], top + canvasHeight / viewport.zoom),
+    ],
+  ];
+}
+
+/**
  * Returns safe canvas insets for floating canvas chrome (top-left toggle/legend,
  * bottom-left zoom controls, bottom-right Fit/Reset buttons) so fitView never
  * places nodes behind floating UI chrome.
@@ -428,7 +452,20 @@ export function buildCriticalEdgeSet(criticalPath: readonly string[]): Set<strin
   return set;
 }
 
-export function buildFlowGraph(params: {
+function isLongJumpEdge(
+  edge: { source: string; target: string },
+  positions: Record<string, LayoutPosition>,
+  direction: LayoutDirection,
+): boolean {
+  const src = positions[edge.source];
+  const tgt = positions[edge.target];
+  if (!src || !tgt) return false;
+  return direction === 'TB'
+    ? Math.abs(tgt.y - src.y) > (NODE_HEIGHT + DAGRE_RANKSEP_TB) * 1.45
+    : Math.abs(tgt.x - src.x) > (NODE_WIDTH + DAGRE_RANKSEP_LR) * 1.45;
+}
+
+export interface FlowGraphParams {
   spec: ArchSpec;
   simResult: SimResult;
   positions: Record<string, LayoutPosition>;
@@ -436,7 +473,56 @@ export function buildFlowGraph(params: {
   direction?: LayoutDirection;
   onToggleKill: (nodeId: string) => void;
   onSelect: (nodeId: string) => void;
-}): { nodes: ArchFlowNode[]; edges: Edge[] } {
+}
+
+export interface FlowGraph {
+  nodes: ArchFlowNode[];
+  edges: Edge[];
+}
+
+/**
+ * Stateful wrapper around buildFlowGraph for drag frames: when only positions changed,
+ * every node that did not move and every edge keeps its object identity, so React Flow
+ * re-renders just the dragged card.
+ */
+export function createFlowGraphBuilder(): (params: FlowGraphParams) => FlowGraph {
+  let last: { params: FlowGraphParams; graph: FlowGraph } | null = null;
+
+  return (params) => {
+    const prev = last;
+    const direction = params.direction ?? 'LR';
+    const onlyPositionsChanged =
+      prev !== null &&
+      prev.params.spec === params.spec &&
+      prev.params.simResult === params.simResult &&
+      prev.params.selectedNodeId === params.selectedNodeId &&
+      (prev.params.direction ?? 'LR') === direction &&
+      prev.params.onToggleKill === params.onToggleKill &&
+      prev.params.onSelect === params.onSelect;
+
+    let graph: FlowGraph;
+    if (!onlyPositionsChanged) {
+      graph = buildFlowGraph(params);
+    } else {
+      const edgesUnchanged = params.spec.edges.every(
+        (e) =>
+          isLongJumpEdge(e, prev.params.positions, direction) === isLongJumpEdge(e, params.positions, direction),
+      );
+      graph = {
+        nodes: prev.graph.nodes.map((node) => {
+          const pos = params.positions[node.id];
+          if (!pos || (pos.x === node.position.x && pos.y === node.position.y)) return node;
+          return { ...node, position: pos };
+        }),
+        edges: edgesUnchanged ? prev.graph.edges : buildFlowGraph(params).edges,
+      };
+    }
+    last = { params, graph };
+    return graph;
+  };
+}
+
+export function buildFlowGraph(params: FlowGraphParams): FlowGraph {
   const { spec, simResult, positions, selectedNodeId, direction = 'LR', onToggleKill, onSelect } = params;
   const metricsById = new Map(simResult.nodes.map((m) => [m.id, m]));
   const criticalNodeSet = new Set(simResult.criticalPath);
@@ -460,6 +546,9 @@ export function buildFlowGraph(params: {
       id: archNode.id,
       type: 'archNode',
       position: positions[archNode.id] ?? { x: 0, y: 0 },
+      // Cards have a fixed size. Without `measured`, React Flow treats every new node object as
+      // unmeasured: it sets visibility:hidden and unmounts its edges until the next measurement.
+      measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
       sourcePosition: isTB ? Position.Bottom : Position.Right,
       targetPosition: isTB ? Position.Top : Position.Left,
       selected: selectedNodeId === archNode.id,
@@ -492,17 +581,7 @@ export function buildFlowGraph(params: {
           ? '#fb923c'
           : '#64748b';
 
-    const srcPos = positions[e.source];
-    const tgtPos = positions[e.target];
-    const primarySpan =
-      srcPos && tgtPos
-        ? isTB
-          ? Math.abs(tgtPos.y - srcPos.y)
-          : Math.abs(tgtPos.x - srcPos.x)
-        : 0;
-    const isLongJump =
-      primarySpan >
-      (isTB ? (NODE_HEIGHT + DAGRE_RANKSEP_TB) * 1.45 : (NODE_WIDTH + DAGRE_RANKSEP_LR) * 1.45);
+    const isLongJump = isLongJumpEdge(e, positions, direction);
 
     return {
       id: e.id,
