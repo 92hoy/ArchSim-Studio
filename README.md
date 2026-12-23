@@ -2,84 +2,102 @@
 
 # 🏗️ ArchSim Studio
 
-**서버 구조를 그리고, 트래픽과 장애를 미리 겪어 보는 웹 스튜디오**
+**트래픽 · 장애 · 비용을 미리 겪어 보는 아키텍처 시뮬레이터 + 승인형 AI 개선 에이전트**
 
-AI는 구조와 개선안만 제안합니다. 지연, 가용성, 비용은 계산 엔진이 구하고,<br>
-개선안은 사람이 승인해야 적용됩니다.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-archsim--studio.hoy9209.workers.dev-0EA5E9?style=for-the-badge&logo=cloudflareworkers&logoColor=white)](https://archsim-studio.hoy9209.workers.dev)
+
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?logo=tailwindcss&logoColor=white)
+![React Flow](https://img.shields.io/badge/React_Flow-FF0072)
+![Hono](https://img.shields.io/badge/Hono-E36002?logo=hono&logoColor=white)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflareworkers&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini_API-8E75B2?logo=googlegemini&logoColor=white)
+![MCP](https://img.shields.io/badge/Remote_MCP-000000?logo=modelcontextprotocol&logoColor=white)
+![Zod](https://img.shields.io/badge/Zod-3E67B1?logo=zod&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-6E9F18?logo=vitest&logoColor=white)
+![Python](https://img.shields.io/badge/Python_3.12-3776AB?logo=python&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
 
 [![ci](https://github.com/92hoy/ArchSim-Studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/ci.yml)
 [![Offline Eval](https://github.com/92hoy/ArchSim-Studio/actions/workflows/offline-eval.yml/badge.svg?branch=main&event=push)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/offline-eval.yml)
 [![deploy](https://github.com/92hoy/ArchSim-Studio/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/deploy.yml)
 
-### [🚀 라이브 데모 열기](https://archsim-studio.hoy9209.workers.dev)
-
-로그인 없이 바로 실행됩니다.
-
-[써 보기](#-30초-만에-써-보기) · [주요 기능](#-주요-기능) · [동작 원리](#-동작-원리) · [MCP 연결](#-mcp-연결) · [로컬 실행](#-로컬-실행) · [문서](#-문서)
-
-<img src="docs/images/canvas.png" alt="커머스 50만 DAU 프리셋을 연 캔버스. 주문 DB가 단일 장애점으로 표시되고, 아래에 p95 지연, 가용성, SPOF, 월 비용이 나온다" width="100%">
+<img src="docs/images/demo.gif" alt="상품 캐시를 중단하고 트래픽을 100만 DAU까지 올리자 주문 DB가 과부하로 바뀌고, 캐시를 복구하면 다시 안정되는 데모" width="820" />
 
 </div>
 
-## ⚡ 30초 만에 써 보기
+> **"DAU 50만인 커머스에서 캐시가 죽으면, DB는 버틸까? 100만이면?"**
+>
+> 구조도를 그림으로만 두지 않고 직접 굴려 봅니다. 트래픽을 올리고 노드를 끄면 지연 · 가용성 · 단일 장애점(SPOF) · 월 비용이 바로 다시 계산됩니다.
+> 여기에 **설계 패턴을 근거로 개선안을 내고, 사람이 승인해야만 적용하는 AI 에이전트**를 붙였습니다. 수치는 LLM이 아니라 계산 엔진이 구합니다.
 
-> **"캐시가 죽으면 DB가 버틸까?"** 를 직접 확인해 봅니다.
+| 🔗 바로가기 | |
+| --- | --- |
+| 라이브 데모 | **https://archsim-studio.hoy9209.workers.dev** (로그인 없이 바로 실행) |
+| Remote MCP | `https://archsim-studio.hoy9209.workers.dev/mcp` · [클라이언트별 설정](mcp/client-configs.md) |
+| 설계 문서 | [아키텍처](docs/architecture.md) · [시뮬레이터 계산식](docs/specs/simulator-math.md) |
+| 자매 프로젝트 | [KRR Pulse](https://krr-pulse.hoy9209.workers.dev/#/ai) (메시지 큐 노드를 누르면 브로커 어드바이저로 연결) |
 
-1. [라이브 데모](https://archsim-studio.hoy9209.workers.dev)를 열면 **커머스 50만 DAU** 구조가 나타납니다.
-2. **상품 캐시**를 누르고 오른쪽 패널에서 **노드 장애 주입 (Kill)** 을 누릅니다. DB 부하가 오르지만 아직 버팁니다.
-3. 트래픽을 **72만 DAU**로 올립니다. 이번에는 DB가 용량을 넘습니다.
+## 🎯 목적
 
-| 상황 | DB 사용률 | p95 지연 | 가용성 |
-|---|---:|---:|---:|
-| 50만 DAU, 정상 | 46% | 76 ms | 99.49% |
-| 50만 DAU, 캐시 중단 | 77% | 114 ms | 99.49% |
-| 72만 DAU, 정상 | 67% | 97 ms | 99.49% |
-| **72만 DAU, 캐시 중단** | **111%** | **10,000 ms (상한)** | **89.54%** |
-
-<img src="docs/images/kill.png" alt="72만 DAU에서 상품 캐시를 중단한 화면. 주문 DB가 포화되어 p95 지연이 상한에 닿고 가용성이 89.541%로 떨어졌다" width="100%">
+- **그림을 실험으로**: 구조도만으로는 보이지 않는 병목과 연쇄 장애를 숫자로 확인합니다.
+- **LLM의 역할을 좁히기**: LLM은 구조와 개선안만 만들고, 성능과 비용 수치는 같은 입력에 항상 같은 답을 내는 엔진이 계산합니다.
+- **AI의 변경을 통제하기**: 근거가 없으면 제안하지 않고, 승인 없이는 적용하지 않으며, 나빠지면 되돌립니다.
+- **무료 티어 안에서 운영하기**: 시뮬레이션은 브라우저에서 돌리고, 한도를 넘으면 과금 대신 요청을 거절합니다.
 
 ## ✨ 주요 기능
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 📐 말이나 프리셋으로 시작
-원하는 서비스를 문장으로 적으면 AI가 구조를 만듭니다. 커머스, 실시간 채팅, URL 단축기 프리셋으로 바로 시작할 수도 있습니다.
-
-</td>
-<td width="50%" valign="top">
-
-### 💥 트래픽과 장애 실험
-1천에서 1억 DAU까지 트래픽을 바꾸고 노드를 끄면, 병목과 단일 장애점, 월 비용이 바로 다시 계산됩니다.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🤖 승인 후에만 적용되는 AI 개선
-AI가 설계 패턴을 근거로 개선안을 냅니다. 전후 수치를 비교해 승인하고, 적용한 결과가 나빠지면 자동으로 되돌립니다.
-
-</td>
-<td valign="top">
-
-### 🔌 AI 도구에서 바로 호출
-Claude, Cursor, VS Code, Gemini CLI에서 같은 계산 엔진을 MCP 도구로 쓸 수 있습니다.
-
-</td>
-</tr>
-</table>
+| | 기능 | 설명 |
+| :-: | --- | --- |
+| 📐 | **프리셋 3종** | 커머스 50만 DAU · 실시간 채팅 · URL 단축기 구조로 바로 시작 |
+| 💬 | **자연어 구조 생성** | 원하는 서비스를 문장으로 적으면 AI가 구조를 만들고, 규칙에 어긋나면 최대 2회 스스로 교정 |
+| 📈 | **트래픽 실험** | 1천에서 1억 DAU까지 슬라이더로 바꾸며 노드별 포화도와 병목 경로 확인 |
+| 💥 | **장애 주입 (Kill)** | 노드를 끄고 캐시 스탬피드, 큐 백로그, 동기 경로 중단이 번지는 과정을 관찰 |
+| 💸 | **비용 추정** | 컴퓨팅 · 스토리지 · 이그레스를 합친 월 비용을 구조 변경과 함께 비교 |
+| 🤖 | **AI 자동 개선** | 진단 → 근거 검색 → 개선안 → 승인 → 재시뮬레이션. 전후 수치와 변경 내역, 근거 출처를 한 카드에서 확인 |
+| ⏪ | **자동 롤백** | 가용성 하락 · p95 10% 이상 악화 · SPOF 증가가 나오면 원본을 유지하고 최대 2회 다시 제안 |
+| 🔌 | **Remote MCP** | Claude · Cursor · VS Code · Gemini CLI에서 같은 엔진을 도구 4개로 호출 |
+| 💾 | **스냅샷** | 실험하던 구조와 트래픽 조건을 저장하고 다시 불러오기 |
+| 📱 | **반응형 캔버스** | 데스크톱 패널 · 태블릿 슬라이드 · 모바일 하단 시트, 가로 · 세로 배치 전환 |
 
 <details>
-<summary><b>📱 모바일 화면 보기</b></summary>
-<br>
-<div align="center">
-<img src="docs/images/mobile.png" alt="세로 방향으로 배치된 모바일 캔버스" width="300">
-</div>
+<summary>📸 스크린샷</summary>
+
+**캐시 중단 + 72만 DAU** (주문 DB 111%, p95 상한 도달)
+
+![장애 주입](docs/images/kill.png)
+
+**AI 개선안 승인** (제안 문구와 유사도는 화면 예시이고, 전후 수치는 실제 엔진의 계산값)
+
+![개선안 승인](docs/images/approve.png)
+
+**승인 후 검증 완료** (SPOF 1개 → 0개, 단계별 실행 기록)
+
+![검증 완료](docs/images/verified.png)
+
+| 기본 화면 | 모바일 |
+| :-: | :-: |
+| <img src="docs/images/canvas.png" alt="커머스 50만 DAU 기본 화면" width="560" /> | <img src="docs/images/mobile.png" alt="모바일 화면" width="200" /> |
+
 </details>
 
-## 🧠 동작 원리
+## 📊 시뮬레이션 예시
+
+커머스 프리셋에서 상품 캐시만 껐을 때의 결과입니다. 라이브 데모에서 그대로 따라 해 볼 수 있습니다.
+
+| 트래픽 | 캐시 | DB 사용률 | p95 지연 | 가용성 |
+| --- | :-: | :-: | :-: | :-: |
+| 50만 DAU | 정상 | 46% | 76 ms | 99.49% |
+| 50만 DAU | 중단 | 77% | 114 ms | 99.49% |
+| 100만 DAU | 정상 | 93% | 261 ms | 99.49% |
+| 100만 DAU | **중단** | **154%** | **10,000 ms (상한)** | **64.47%** |
+
+> 50만에서는 캐시 없이도 버티지만, 100만에서는 DB가 용량을 넘어 요청이 실패하기 시작합니다. 수치는 구조를 비교하기 위한 근사값이며 벤더 견적이나 실측값이 아닙니다.
+
+## 🧩 동작 방식
 
 ```mermaid
 flowchart LR
@@ -100,15 +118,11 @@ flowchart LR
     CI --> S
 ```
 
-| 고민 | 선택 | 결과 |
-|---|---|---|
-| AI가 성능 수치를 지어낸다 | LLM 출력의 성능 수치 필드를 스키마로 거부하고 [계산은 엔진이 전담](docs/adr/ADR-003.md) | 화면의 성능·비용 수치에 LLM이 관여하지 않음 |
-| 자동 변경은 위험하다 | [1회용 승인 토큰과 회귀 검사](docs/adr/ADR-004.md) | 승인 전에는 그대로, 나빠지면 원본 유지 |
-| 근거 없는 제안이 나온다 | 설계 패턴 25건을 검색해 유사도 0.65 미만은 제외 | 근거가 없으면 제안하지 않고 종료 |
-| 화면과 서버의 계산이 어긋난다 | [스키마와 엔진을 `shared/` 한 곳에](docs/adr/ADR-002.md) | UI, API, MCP, Eval이 같은 코드를 사용 |
-| 서버 비용이 부담된다 | [Cloudflare 무료 티어에 맞춘 구성](docs/adr/ADR-001.md), 시뮬레이션은 브라우저에서 실행 | 한도를 넘으면 과금 대신 요청을 거절 |
+- **스키마와 엔진은 한 곳에**: 화면 · 서버 · MCP · 평가가 모두 [`shared/`](shared)를 사용합니다. Python 평가도 식을 다시 구현하지 않고 [`shared/cli.ts`](shared/cli.ts)를 호출합니다.
+- **시뮬레이션은 브라우저에서**: 슬라이더를 움직여도 서버를 호출하지 않아 Workers 무료 CPU 한도를 쓰지 않습니다.
+- **2단 캐시**: 같은 생성 요청은 Cache API → KV 순으로 재사용하고, 읽을 때도 근거와 구조 규칙을 다시 검사합니다.
 
-### AI 개선안이 적용되기까지
+## 🤖 승인형 AI 개선 에이전트
 
 ```mermaid
 flowchart LR
@@ -122,86 +136,110 @@ flowchart LR
     E -->|재시도 소진| H
 ```
 
-모든 단계 전환은 D1에 기록합니다. 상태 정의는 [MCP · Harness · Eval 스펙](docs/specs/mcp-harness-eval-spec.md)에 있습니다.
+**수치 환각 차단과 변경 통제**
 
-## 🔌 MCP 연결
+- **수치 필드 거부**: LLM 출력은 토폴로지 · 티어 · 레플리카로 제한합니다. 정의되지 않은 필드가 섞이면 strict 스키마가 거부하므로, 화면의 성능 · 비용 수치에 LLM이 관여하지 않습니다.
+- **근거 없으면 중단**: 설계 패턴 25건을 Vectorize에서 검색하고, 유사도 0.65 미만은 근거로 인정하지 않습니다. 남은 근거가 없으면 LLM을 호출하지 않고 끝냅니다.
+- **1회용 승인 토큰**: 256비트 난수를 발급하고 D1에는 SHA-256 해시만 저장합니다. 이미 쓴 토큰은 `409`로 거절합니다.
+- **감사 로그**: 진단부터 롤백까지 모든 상태 전환을 D1에 기록합니다.
 
-```sh
+실제 Gemini로 확인한 결과(2026-12-23): 커머스 프리셋의 개선안을 승인하자 가용성이 99.49%에서 99.99%로 오르고 SPOF가 1개에서 0개로 줄었습니다.
+
+## 🔌 Remote MCP
+
+```bash
 claude mcp add --transport http archsim https://archsim-studio.hoy9209.workers.dev/mcp
 ```
 
-인증 없이 쓸 수 있고, 도구 4개는 모두 읽기 전용입니다. Claude Desktop, Cursor, VS Code, Gemini CLI는 [클라이언트별 설정](mcp/client-configs.md)을 참고하세요.
-
 | 도구 | 하는 일 |
-|---|---|
+| --- | --- |
 | `get_preset_architecture` | 바로 쓸 수 있는 예시 구조와 트래픽 조건 조회 |
 | `parse_and_validate_architecture` | 스키마와 7가지 구조 규칙 검증 |
-| `simulate_architecture` | 처리량, 지연, 가용성, SPOF, 월 비용 계산 |
-| `verify_architecture_patch` | 변경 전후를 비교해 개선·유지·악화 판정 |
+| `simulate_architecture` | 처리량 · 지연 · 가용성 · SPOF · 월 비용 계산 |
+| `verify_architecture_patch` | 변경 전후를 비교해 개선 · 유지 · 악화 판정 |
 
-## 🧪 테스트와 평가
+인증 없이 쓸 수 있고 네 도구 모두 읽기 전용입니다. Claude Desktop · Cursor · VS Code · Gemini CLI는 [클라이언트별 설정](mcp/client-configs.md)을 참고하세요.
 
-`main`에 푸시할 때마다 GitHub Actions에서 아래 검사를 실행합니다.
+## 🧪 평가
 
-- **앱**: 타입 검사, Vitest, 프로덕션 빌드
-- **평가**: pytest와 골든 시나리오 28건. 네 가지 통과 기준은 스키마 유효성 90% 이상, 진단 정확도 85% 이상, 환각률 5% 이하, 가드레일 통과율 95% 이상입니다.
+골든 시나리오 28건을 `main` 푸시와 PR마다 GitHub Actions에서 검사합니다. 하나라도 기준에 못 미치면 실패합니다.
 
-> [!NOTE]
-> 자동으로 도는 평가는 LLM을 호출하지 않는 규칙 회귀 검사이며, 실제 모델의 품질 점수가 아닙니다. Gemini를 호출하는 평가는 수동으로 실행합니다.
+| 지표 | 통과 기준 | 결과 (2026-12-23) |
+| --- | :-: | :-: |
+| 스키마 유효성 | 90% 이상 | 100% |
+| 진단 정확도 | 85% 이상 | 100% |
+| 환각률 | 5% 이하 | 0% |
+| 가드레일 통과율 | 95% 이상 | 100% |
+
+> 이 결과는 **LLM을 호출하지 않는 규칙 회귀 검사**이며 실제 모델의 품질 점수가 아닙니다. 실제 Gemini 출력을 다른 모델이 채점하는 평가는 수동으로 실행하며, 아직 통과 결과를 확보하지 못했습니다.
+
+## 🛡️ 공개 배포 보안
+
+- **Rate Limit**: 쓰기 · LLM · MCP 도구 요청을 IP당 60초 20회로 제한하고, 넘으면 `429`를 반환합니다.
+- **출처 검사**: 쓰기 요청은 JSON과 같은 출처(또는 localhost)만 허용해, 다른 사이트가 방문자의 브라우저로 요청하지 못하게 합니다.
+- **요청 크기 제한**: 요청 본문은 64KB까지만 받습니다.
+- **비밀값 분리**: Gemini 키는 Worker Secret으로만 보관하고, 요청 본문과 승인 토큰은 로그에 남기지 않습니다.
 
 ## 🚀 로컬 실행
 
-Node 22.19 이상이 필요합니다. 평가까지 돌리려면 [uv](https://docs.astral.sh/uv/)도 설치하세요.
+### 1. 화면만 실행 (키 불필요)
 
-```sh
+Node 22.19 이상이 필요합니다. 캔버스와 시뮬레이션은 이것만으로 동작합니다.
+
+```bash
 git clone https://github.com/92hoy/ArchSim-Studio.git
 cd ArchSim-Studio
 npm ci
-npm run dev
+npm run dev            # http://localhost:5173
 ```
 
-캔버스와 시뮬레이션은 이것만으로 동작합니다. API와 MCP까지 쓰려면 `npm run build` 후 다른 터미널에서 `npm run dev:worker`를 실행하세요. AI 기능에 필요한 키와 데이터 설정은 [인수인계 문서](docs/HANDOFF.md)에 있습니다.
+### 2. API와 MCP까지 실행
 
-```sh
-# 전체 검사
+```bash
+npm run build
+npm run dev:worker     # http://localhost:8787
+```
+
+AI 기능에 필요한 키와 데이터 설정은 [인수인계 문서](docs/HANDOFF.md)에 있습니다.
+
+### 3. 테스트와 평가
+
+Python 평가에는 [uv](https://docs.astral.sh/uv/)가 필요합니다.
+
+```bash
 npm run typecheck && npm run test && npm run build
 uv run --python 3.12 --project evals pytest evals/tests -q
 ```
 
-## 🛠️ 기술 스택
+## 🗂️ 프로젝트 구조
 
-| 영역 | 사용 기술 |
-|---|---|
-| 화면 | React 19, TypeScript, React Flow, Tailwind CSS 4, Vite |
-| 서버 | Cloudflare Workers, Hono, D1, KV, Vectorize |
-| AI | Gemini API, MCP |
-| 검증 | Zod, Vitest, pytest, GitHub Actions |
-
-<details>
-<summary><b>📁 폴더 구조</b></summary>
-
-```text
-shared/    스키마, 계산 엔진, API 계약 (단일 원천)
-web/       React 캔버스 UI
-worker/    Hono API, Gemini 호출, 근거 검색
-harness/   진단부터 승인, 롤백까지의 상태 머신
-mcp/       Remote MCP 서버와 도구
-evals/     Python 평가와 골든 시나리오
-db/        D1 마이그레이션
-docs/      아키텍처, 스펙, 의사결정 기록
+```
+ArchSim-Studio/
+├── shared/                 # 스키마 · 7가지 구조 규칙 · 계산 엔진 · API 계약 (단일 원천)
+├── web/                    # React Flow 캔버스 · 인스펙터 · 승인 카드
+├── worker/                 # Hono API · Gemini 호출 · 근거 검색 · 캐시
+├── harness/                # 진단부터 승인 · 롤백까지의 상태 머신
+├── mcp/                    # Remote MCP 서버와 도구 4개
+├── evals/                  # Python 평가 · 골든 시나리오 28건
+├── db/migrations/          # D1 테이블 (스냅샷 · 실행 기록 · 평가 결과)
+├── docs/                   # 아키텍처 · 스펙 · 의사결정 기록 · 개발 로그
+└── wrangler.jsonc          # Cloudflare Workers 배포 설정
 ```
 
-</details>
+## 🛣️ 로드맵
 
-## 📚 문서
+- [x] **Step 1**: 단일 스키마 · 결정론적 시뮬레이터 · 구조 규칙
+- [x] **Step 2**: Worker API · MCP 도구 4개 · 승인형 개선 에이전트 · 캔버스 UI
+- [x] **Step 3**: 골든 시나리오 평가 · CI · Cloudflare 자동 배포
+- [x] **Step 4**: 교차 감사 13건 검토, 심각도 높음 2건을 포함한 주요 항목 수정
+- [x] **Step 5**: 실제 Gemini 연결 · 구조 생성과 개선안 승인 흐름 확인
+- [ ] **Step 6**: 실제 Gemini 출력 품질 평가 통과 · iPad Safari 실기기 확인
 
-- [아키텍처](docs/architecture.md): 전체 구성과 신뢰 경계
-- 스펙: [구조 DSL](docs/specs/dsl-spec.md) · [시뮬레이터 계산식](docs/specs/simulator-math.md) · [MCP · Harness · Eval](docs/specs/mcp-harness-eval-spec.md)
-- 의사결정: [무료 단일 스택](docs/adr/ADR-001.md) · [단일 스키마](docs/adr/ADR-002.md) · [LLM 역할 제한](docs/adr/ADR-003.md) · [승인과 롤백](docs/adr/ADR-004.md)
-- [인수인계](docs/HANDOFF.md): 현재 상태, 배포, 미검증 항목
+## 💡 만들면서 고민한 것
 
----
+- **LLM이 숫자를 지어내는 문제**: 프롬프트로 부탁하는 대신, 출력 스키마에서 수치가 들어갈 자리를 없앴습니다. 토폴로지 품질은 여전히 틀릴 수 있어 구조 규칙과 평가로 감시합니다. → [ADR-003](docs/adr/ADR-003.md)
+- **AI에게 어디까지 맡길까**: 좋아 보이는 개선안도 다른 지표를 악화시킬 수 있습니다. 승인 전에 전후 수치를 보여 주고, 적용할 때 한 번 더 계산해 나빠지면 되돌립니다. → [ADR-004](docs/adr/ADR-004.md)
+- **평가와 운영의 불일치**: 교차 감사에서 평가가 운영과 다른 모델과 프롬프트를 쓰는 것을 발견했습니다. 지금은 평가도 운영 Worker의 프롬프트와 스키마를 그대로 호출합니다. → [감사 보고서](docs/dev-log/cross-audit.md)
+- **드래그할 때 깜빡이는 캔버스**: 프레임마다 노드 객체를 새로 만들어 React Flow가 노드를 숨겼다 다시 그리고 있었습니다. 움직이지 않은 객체를 재사용해 드래그 1회당 숨김 전환을 359회에서 0회로 줄였습니다. → [측정 기록](docs/dev-log/canvas-flicker.md)
 
-<div align="center">
-<sub>성능과 비용 수치는 구조를 비교하기 위한 근사값이며 벤더 견적이 아닙니다.</sub>
-</div>
+<sub>공개 사이트는 Cloudflare Workers 무료 티어에서 운영합니다. 현재 상태와 미검증 항목은 [인수인계 문서](docs/HANDOFF.md)에 있습니다.</sub>
