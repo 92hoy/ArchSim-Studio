@@ -19,12 +19,14 @@ export function KpiHud({ spec: _spec, simResult, viewportMode = 'desktop', onSel
   const isTablet = viewportMode === 'tablet';
 
   const containerClass = isMobile
-    ? 'grid grid-cols-2 gap-1.5 w-full min-w-0'
+    ? 'grid grid-cols-2 gap-1 w-full min-w-0'
     : 'grid grid-cols-4 gap-1.5 min-w-0';
 
-  const cardBase = isTablet
-    ? 'flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5'
-    : 'flex min-w-0 flex-col justify-center rounded-lg border px-2.5 py-1.5';
+  const cardBase = isMobile
+    ? 'flex min-w-0 items-center justify-between gap-1 rounded-lg border px-2 py-1'
+    : isTablet
+      ? 'flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5'
+      : 'flex min-w-0 flex-col justify-center rounded-lg border px-2.5 py-1.5';
 
   return (
     <section
@@ -43,7 +45,7 @@ export function KpiHud({ spec: _spec, simResult, viewportMode = 'desktop', onSel
       >
         <div className="flex items-center gap-1 text-[10px] text-slate-400">
           <Clock className={`h-3 w-3 shrink-0 ${p95Critical ? 'text-amber-400' : 'text-sky-400'}`} aria-hidden="true" />
-          <span className="truncate">p95 지연</span>
+          <span className="truncate">p95</span>
         </div>
         <div className={`truncate text-xs font-bold tabular-nums ${p95Critical ? 'text-amber-200' : 'text-slate-100'}`}>
           {formatMs(simResult.p95Ms)}
@@ -62,7 +64,7 @@ export function KpiHud({ spec: _spec, simResult, viewportMode = 'desktop', onSel
         <div className="flex items-center gap-1 text-[10px] text-slate-400">
           <Activity className={`h-3 w-3 shrink-0 ${availCritical ? 'text-rose-400' : 'text-emerald-400'}`} aria-hidden="true" />
           <span className="truncate">가용성</span>
-          {!isTablet && (
+          {!isTablet && !isMobile && (
             <span className={`ml-auto truncate text-[9px] ${availCritical ? 'text-rose-300' : 'text-slate-500'}`}>
               {simResult.syncAlive ? '정상' : '단절'}
             </span>
@@ -70,6 +72,7 @@ export function KpiHud({ spec: _spec, simResult, viewportMode = 'desktop', onSel
         </div>
         <div className={`truncate text-xs font-bold tabular-nums ${availCritical ? 'text-rose-200' : 'text-emerald-300'}`}>
           {formatAvailability(simResult.availability)}
+          {(isMobile || isTablet) && !simResult.syncAlive ? ' (단절)' : ''}
         </div>
       </div>
 

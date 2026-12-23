@@ -6,15 +6,22 @@ import type { NodeMetrics, SimResult } from '@shared/simulator';
 
 export type LayoutDirection = 'LR' | 'TB';
 
-export const NODE_WIDTH = 240;
-export const NODE_HEIGHT = 172;
-export const DAGRE_RANKSEP_LR = 140;
-export const DAGRE_NODESEP_LR = 92;
-export const DAGRE_RANKSEP_TB = 132;
-export const DAGRE_NODESEP_TB = 88;
+export const NODE_WIDTH = 248;
+export const NODE_HEIGHT = 96;
+export const DAGRE_RANKSEP_LR = 124;
+export const DAGRE_NODESEP_LR = 84;
+export const DAGRE_RANKSEP_TB = 120;
+export const DAGRE_NODESEP_TB = 82;
 export const CANVAS_MIN_ZOOM = 0.35;
 export const CANVAS_MAX_ZOOM = 1.6;
-export const TRANSLATE_EXTENT_PADDING = 72;
+export const MIN_VISIBLE_OVERLAP_PX = 24;
+
+export interface ViewportInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 
 export interface NodeVisualStyle {
   accentHex: string;
@@ -80,6 +87,21 @@ export const NODE_STYLES: Record<NodeType, NodeVisualStyle> = {
   },
 };
 
+export type ZoomTier = 'compact-lg' | 'compact-md' | 'detailed';
+
+/**
+ * Selects card density tier from zoom so rendered label font size (cssPx * zoom)
+ * stays >= 11px across [0.35, 1.6]:
+ * - compact-lg (z < 0.52): 32px label -> >= 11.2px at 0.35
+ * - compact-md (0.52 <= z < 0.82): 24px label -> >= 12.48px at 0.52
+ * - detailed (z >= 0.82): 14px label -> >= 11.48px at 0.82
+ */
+export function getZoomTier(zoom: number): ZoomTier {
+  if (zoom < 0.52) return 'compact-lg';
+  if (zoom < 0.82) return 'compact-md';
+  return 'detailed';
+}
+
 export interface ArchFlowNodeData extends Record<string, unknown> {
   archNode: ArchNode;
   metrics: NodeMetrics;
@@ -122,9 +144,9 @@ export function computeDagreLayout(
     rankdir: direction,
     ranksep: isTB ? DAGRE_RANKSEP_TB : DAGRE_RANKSEP_LR,
     nodesep: isTB ? DAGRE_NODESEP_TB : DAGRE_NODESEP_LR,
-    edgesep: 32,
-    marginx: 32,
-    marginy: 32,
+    edgesep: 28,
+    marginx: 24,
+    marginy: 24,
   });
   g.setDefaultEdgeLabel(() => ({}));
 
@@ -168,10 +190,12 @@ export function computeNodeBounds(positions: Record<string, LayoutPosition>): No
 
 /**
  * Computes React Flow translateExtent around node bounding box with modest padding.
+ * Paired with per-frame constrainViewportToNodes so users can pan freely across all nodes
+ * without ever reaching an empty frame.
  */
 export function computeTranslateExtent(
   positions: Record<string, LayoutPosition>,
-  padding = TRANSLATE_EXTENT_PADDING,
+  padding = 48,
 ): CoordinateExtent {
   const bounds = computeNodeBounds(positions);
   return [
@@ -181,14 +205,78 @@ export function computeTranslateExtent(
 }
 
 /**
- * Counts how many nodes are visibly intersecting the canvas viewport.
+ * Returns safe canvas insets for floating canvas chrome (top-left toggle/legend,
+ * bottom-left zoom controls, bottom-right Fit/Reset buttons) so fitView never
+ * places nodes behind floating UI chrome.
+ */
+export function getFitViewInsets(canvasWidth: number, canvasHeight: number): ViewportInsets {
+  if (canvasWidth < 520) {
+    // Mobile: top-left LR|TB and bottom-left/bottom-right edge controls sit on left/right edges
+    // while TB entry/exit nodes sit centered; keep compact vertical insets so all 8 nodes fit at >=0.35.
+    return { top: 14, right: 16, bottom: 14, left: 16 };
+  }
+  if (canvasWidth < 900 || canvasHeight > canvasWidth) {
+    return { top: 56, right: 24, bottom: 64, left: 24 };
+  }
+  return { top: 58, right: 28, bottom: 66, left: 28 };
+}
+
+/**
+ * Computes exact fitView viewport so ALL nodes fit inside [insets.left..W-insets.right]
+ * x [insets.top..H-insets.bottom] within [minZoom, maxZoom].
+ */
+export function computeFitViewport(params: {
+  positions: Record<string, LayoutPosition>;
+  canvasWidth: number;
+  canvasHeight: number;
+  insets?: ViewportInsets;
+  minZoom?: number;
+  maxZoom?: number;
+}): Viewport {
+  const {
+    positions,
+    canvasWidth,
+    canvasHeight,
+    insets = getFitViewInsets(canvasWidth, canvasHeight),
+    minZoom = CANVAS_MIN_ZOOM,
+    maxZoom = CANVAS_MAX_ZOOM,
+  } = params;
+
+  const pts = Object.values(positions);
+  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0) {
+    return { x: 0, y: 0, zoom: 1 };
+  }
+
+  const bounds = computeNodeBounds(positions);
+  const graphW = Math.max(1, bounds.maxX - bounds.minX);
+  const graphH = Math.max(1, bounds.maxY - bounds.minY);
+
+  const availW = Math.max(80, canvasWidth - insets.left - insets.right);
+  const availH = Math.max(80, canvasHeight - insets.top - insets.bottom);
+
+  const rawZoom = Math.min(availW / graphW, availH / graphH);
+  const zoom = Math.max(minZoom, Math.min(maxZoom, rawZoom));
+
+  const x = insets.left + (availW - graphW * zoom) / 2 - bounds.minX * zoom;
+  const y = insets.top + (availH - graphH * zoom) / 2 - bounds.minY * zoom;
+
+  return {
+    x: Math.round(x * 100) / 100,
+    y: Math.round(y * 100) / 100,
+    zoom: Math.round(zoom * 1000) / 1000,
+  };
+}
+
+/**
+ * Counts how many nodes overlap the canvas viewport by at least `minOverlapPx`
+ * on BOTH horizontal and vertical axes.
  */
 export function countVisibleNodes(
   viewport: Viewport,
   positions: Record<string, LayoutPosition>,
   canvasWidth: number,
   canvasHeight: number,
-  minOverlapScreenPx = 16,
+  minOverlapPx = 20,
 ): number {
   const pts = Object.values(positions);
   if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0 || viewport.zoom <= 0) return 0;
@@ -202,8 +290,8 @@ export function countVisibleNodes(
 
     const overlapW = Math.min(right, canvasWidth) - Math.max(left, 0);
     const overlapH = Math.min(bottom, canvasHeight) - Math.max(top, 0);
-    const reqW = Math.min(minOverlapScreenPx, (right - left) * 0.5);
-    const reqH = Math.min(minOverlapScreenPx, (bottom - top) * 0.5);
+    const reqW = Math.min(minOverlapPx, (right - left) * 0.9);
+    const reqH = Math.min(minOverlapPx, (bottom - top) * 0.9);
 
     if (overlapW >= reqW && overlapH >= reqH) {
       count += 1;
@@ -212,68 +300,122 @@ export function countVisibleNodes(
   return count;
 }
 
+function clampNum(value: number, min: number, max: number): number {
+  if (min > max) return (min + max) / 2;
+  return Math.max(min, Math.min(max, value));
+}
+
 /**
- * Ensures at least one node remains clearly visible inside the viewport at any zoom/screen size,
- * even if the user drags into an empty corner of a sparse DAG's bounding box.
+ * Per-frame viewport constraint: projects `(x, y)` onto the exact closed union of
+ * per-node valid viewport rectangles `Valid(k) = U_i R_i` where node `i` overlaps
+ * `[0, canvasWidth] x [0, canvasHeight]` by at least `minOverlapPx` (default 24px > 20px)
+ * in both width and height.
+ *
+ * Guarantees:
+ * - Zero blank frames during mouse drag, touch drag, pinch, or wheel zoom.
+ * - Blocks drifting into empty strips beside 1-column ranks and gaps between branches.
+ * - Continuous Euclidean projection along boundary edges -> zero bounce, zero jitter.
  */
-export function clampViewportForVisibility(
+export function constrainViewportToNodes(
   viewport: Viewport,
   positions: Record<string, LayoutPosition>,
   canvasWidth: number,
   canvasHeight: number,
-): Viewport | null {
+  minOverlapPx = MIN_VISIBLE_OVERLAP_PX,
+): Viewport {
+  const zoom = Math.max(CANVAS_MIN_ZOOM, Math.min(CANVAS_MAX_ZOOM, viewport.zoom));
   const pts = Object.values(positions);
-  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0 || viewport.zoom <= 0) return null;
-
-  if (countVisibleNodes(viewport, positions, canvasWidth, canvasHeight, 24) > 0) {
-    return null;
+  if (pts.length === 0 || canvasWidth <= 0 || canvasHeight <= 0) {
+    return { x: viewport.x, y: viewport.y, zoom };
   }
 
-  // Find the node closest to the current viewport center in world coordinates.
-  const viewCenterWorldX = (canvasWidth / 2 - viewport.x) / viewport.zoom;
-  const viewCenterWorldY = (canvasHeight / 2 - viewport.y) / viewport.zoom;
+  const reqW = Math.min(minOverlapPx, NODE_WIDTH * zoom * 0.85, canvasWidth * 0.4);
+  const reqH = Math.min(minOverlapPx, NODE_HEIGHT * zoom * 0.85, canvasHeight * 0.4);
 
-  let closest = pts[0]!;
-  let minDistSq = Infinity;
+  let bestX = viewport.x;
+  let bestY = viewport.y;
+  let bestDistSq = Infinity;
+
   for (const p of pts) {
-    const cx = p.x + NODE_WIDTH / 2;
-    const cy = p.y + NODE_HEIGHT / 2;
-    const dSq = (cx - viewCenterWorldX) ** 2 + (cy - viewCenterWorldY) ** 2;
-    if (dSq < minDistSq) {
-      minDistSq = dSq;
-      closest = p;
+    const rx0 = reqW - (p.x + NODE_WIDTH) * zoom;
+    const rx1 = canvasWidth - reqW - p.x * zoom;
+    const ry0 = reqH - (p.y + NODE_HEIGHT) * zoom;
+    const ry1 = canvasHeight - reqH - p.y * zoom;
+
+    const cx = clampNum(viewport.x, rx0, rx1);
+    const cy = clampNum(viewport.y, ry0, ry1);
+
+    const dx = cx - viewport.x;
+    const dy = cy - viewport.y;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq === 0) {
+      return { x: viewport.x, y: viewport.y, zoom };
+    }
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestX = cx;
+      bestY = cy;
     }
   }
 
-  // Shift viewport minimally so the closest node overlaps the canvas by at least `margin` px.
-  const marginX = Math.min(64, canvasWidth * 0.25, NODE_WIDTH * viewport.zoom * 0.6);
-  const marginY = Math.min(64, canvasHeight * 0.25, NODE_HEIGHT * viewport.zoom * 0.6);
+  return { x: bestX, y: bestY, zoom };
+}
 
-  const nodeLeft = closest.x * viewport.zoom + viewport.x;
-  const nodeRight = (closest.x + NODE_WIDTH) * viewport.zoom + viewport.x;
-  const nodeTop = closest.y * viewport.zoom + viewport.y;
-  const nodeBottom = (closest.y + NODE_HEIGHT) * viewport.zoom + viewport.y;
+/**
+ * Ensures the selected node remains comfortably visible inside the canvas
+ * (e.g., when opening a docked drawer narrows the canvas).
+ */
+export function focusNodeInViewport(params: {
+  viewport: Viewport;
+  nodePosition: LayoutPosition;
+  positions: Record<string, LayoutPosition>;
+  canvasWidth: number;
+  canvasHeight: number;
+  insets?: ViewportInsets;
+}): Viewport {
+  const {
+    viewport,
+    nodePosition,
+    positions,
+    canvasWidth,
+    canvasHeight,
+    insets = getFitViewInsets(canvasWidth, canvasHeight),
+  } = params;
+
+  if (canvasWidth <= 0 || canvasHeight <= 0) return viewport;
+
+  const zoom = Math.max(CANVAS_MIN_ZOOM, Math.min(CANVAS_MAX_ZOOM, viewport.zoom));
+  const left = nodePosition.x * zoom + viewport.x;
+  const right = (nodePosition.x + NODE_WIDTH) * zoom + viewport.x;
+  const top = nodePosition.y * zoom + viewport.y;
+  const bottom = (nodePosition.y + NODE_HEIGHT) * zoom + viewport.y;
+
+  const safeLeft = insets.left;
+  const safeRight = canvasWidth - insets.right;
+  const safeTop = insets.top;
+  const safeBottom = canvasHeight - insets.bottom;
 
   let nextX = viewport.x;
   let nextY = viewport.y;
 
-  if (nodeRight < marginX) {
-    nextX += marginX - nodeRight;
-  } else if (nodeLeft > canvasWidth - marginX) {
-    nextX -= nodeLeft - (canvasWidth - marginX);
+  if (right - left > safeRight - safeLeft) {
+    nextX = safeLeft + (safeRight - safeLeft) / 2 - (nodePosition.x + NODE_WIDTH / 2) * zoom;
+  } else if (left < safeLeft) {
+    nextX += safeLeft - left;
+  } else if (right > safeRight) {
+    nextX -= right - safeRight;
   }
 
-  if (nodeBottom < marginY) {
-    nextY += marginY - nodeBottom;
-  } else if (nodeTop > canvasHeight - marginY) {
-    nextY -= nodeTop - (canvasHeight - marginY);
+  if (bottom - top > safeBottom - safeTop) {
+    nextY = safeTop + (safeBottom - safeTop) / 2 - (nodePosition.y + NODE_HEIGHT / 2) * zoom;
+  } else if (top < safeTop) {
+    nextY += safeTop - top;
+  } else if (bottom > safeBottom) {
+    nextY -= bottom - safeBottom;
   }
 
-  return {
-    x: Math.round(nextX),
-    y: Math.round(nextY),
-    zoom: viewport.zoom,
-  };
+  return constrainViewportToNodes({ x: nextX, y: nextY, zoom }, positions, canvasWidth, canvasHeight);
 }
 
 export function buildCriticalEdgeSet(criticalPath: readonly string[]): Set<string> {
@@ -350,15 +492,17 @@ export function buildFlowGraph(params: {
           ? '#fb923c'
           : '#64748b';
 
-    // Check if edge spans more than 1 rank (long jump edge) — avoid midpoint label colliding with intermediate rank nodes.
     const srcPos = positions[e.source];
     const tgtPos = positions[e.target];
-    const primarySpan = srcPos && tgtPos
-      ? isTB
-        ? Math.abs(tgtPos.y - srcPos.y)
-        : Math.abs(tgtPos.x - srcPos.x)
-      : 0;
-    const isLongJump = primarySpan > (isTB ? (NODE_HEIGHT + DAGRE_RANKSEP_TB) * 1.45 : (NODE_WIDTH + DAGRE_RANKSEP_LR) * 1.45);
+    const primarySpan =
+      srcPos && tgtPos
+        ? isTB
+          ? Math.abs(tgtPos.y - srcPos.y)
+          : Math.abs(tgtPos.x - srcPos.x)
+        : 0;
+    const isLongJump =
+      primarySpan >
+      (isTB ? (NODE_HEIGHT + DAGRE_RANKSEP_TB) * 1.45 : (NODE_WIDTH + DAGRE_RANKSEP_LR) * 1.45);
 
     return {
       id: e.id,
@@ -370,7 +514,7 @@ export function buildFlowGraph(params: {
       label: isAsync ? 'async' : isCritical && !isLongJump ? 'critical' : undefined,
       labelStyle: {
         fill: isAsync ? '#fdba74' : '#7dd3fc',
-        fontSize: 10,
+        fontSize: 11,
         fontWeight: 700,
         letterSpacing: '0.02em',
       },

@@ -15,7 +15,7 @@ export function GuideBanner({ visible, onDismiss }: GuideBannerProps) {
       role="region"
       aria-label="빠른 시작 가이드"
       data-testid="guide-banner"
-      className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-500/20 bg-[#0d1724] px-3 py-1.5 text-xs text-slate-200"
+      className="flex shrink-0 items-center justify-between gap-2 border-b border-sky-500/20 bg-[#0d1724] px-2.5 py-1 text-xs text-slate-200 sm:px-3 sm:py-1.5"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         <span className="shrink-0 rounded bg-sky-500/18 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">

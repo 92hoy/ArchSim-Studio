@@ -10,19 +10,23 @@ import {
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
   chooseLayoutDirection,
-  clampViewportForVisibility,
   computeDagreLayout,
+  computeFitViewport,
   computeTranslateExtent,
+  constrainViewportToNodes,
   countVisibleNodes,
   DAGRE_NODESEP_LR,
   DAGRE_NODESEP_TB,
   DAGRE_RANKSEP_LR,
   DAGRE_RANKSEP_TB,
+  focusNodeInViewport,
+  getFitViewInsets,
+  getZoomTier,
   NODE_HEIGHT,
   NODE_WIDTH,
 } from '../lib/layout';
 
-describe('dagre layout, translateExtent & visibility guard', () => {
+describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
   it('enforces dagre ranksep >= 120 and nodesep >= 80 with zero node overlaps across all 3 presets in LR and TB', () => {
     expect(DAGRE_RANKSEP_LR).toBeGreaterThanOrEqual(120);
     expect(DAGRE_RANKSEP_TB).toBeGreaterThanOrEqual(120);
@@ -121,11 +125,11 @@ describe('dagre layout, translateExtent & visibility guard', () => {
   });
 
   it('picks TB layout for narrow/tall canvases and LR for wide desktop canvases', () => {
-    expect(chooseLayoutDirection(360, 480)).toBe('TB');
-    expect(chooseLayoutDirection(390, 560)).toBe('TB');
-    expect(chooseLayoutDirection(768, 840)).toBe('TB');
-    expect(chooseLayoutDirection(1024, 620)).toBe('LR');
-    expect(chooseLayoutDirection(1440, 740)).toBe('LR');
+    expect(chooseLayoutDirection(360, 515)).toBe('TB');
+    expect(chooseLayoutDirection(390, 615)).toBe('TB');
+    expect(chooseLayoutDirection(768, 830)).toBe('TB');
+    expect(chooseLayoutDirection(1024, 610)).toBe('LR');
+    expect(chooseLayoutDirection(1440, 742)).toBe('LR');
   });
 
   it('computes TB layout with Top/Bottom handles and padded translateExtent', () => {
@@ -153,34 +157,120 @@ describe('dagre layout, translateExtent & visibility guard', () => {
     expect(nodes[0]!.targetPosition).toBe(Position.Top);
   });
 
-  it('guarantees >= 1 visible node after extreme panning at min, default, and max zoom across screen sizes', () => {
-    const preset = PRESETS['commerce-500k'];
-    const screens = [
-      { w: 1440, h: 740, dir: 'LR' as const },
-      { w: 1024, h: 616, dir: 'LR' as const },
-      { w: 768, h: 830, dir: 'TB' as const },
-      { w: 360, h: 460, dir: 'TB' as const },
+  it('fits ALL nodes for all 3 presets across all 6 target canvas sizes with readable label >= 11px and tap height >= 32px', () => {
+    const canvases = [
+      { name: '1440x900', w: 1440, h: 742, dir: 'LR' as const },
+      { name: '1024x768', w: 1024, h: 610, dir: 'LR' as const },
+      { name: '820x1180', w: 820, h: 985, dir: 'TB' as const },
+      { name: '768x1024', w: 768, h: 829, dir: 'TB' as const },
+      { name: '390x844', w: 390, h: 610, dir: 'TB' as const },
+      { name: '360x740', w: 360, h: 515, dir: 'TB' as const },
     ];
-    const zooms = [CANVAS_MIN_ZOOM, 0.85, CANVAS_MAX_ZOOM];
+    const fontForTier = { 'compact-lg': 32, 'compact-md': 24, detailed: 14 } as const;
 
-    for (const s of screens) {
-      const positions = computeDagreLayout(preset.spec, s.dir);
-      for (const zoom of zooms) {
-        const extremeViewports = [
-          { x: -10000, y: 0, zoom },
-          { x: 10000, y: 0, zoom },
-          { x: 0, y: -10000, zoom },
-          { x: 0, y: 10000, zoom },
-          { x: -10000, y: -10000, zoom },
-          { x: 10000, y: 10000, zoom },
-        ];
-        for (const vp of extremeViewports) {
-          const clamped = clampViewportForVisibility(vp, positions, s.w, s.h) ?? vp;
-          const visible = countVisibleNodes(clamped, positions, s.w, s.h, 16);
-          expect(visible).toBeGreaterThanOrEqual(1);
+    for (const c of canvases) {
+      for (const presetId of PRESET_IDS) {
+        const spec = PRESETS[presetId].spec;
+        const positions = computeDagreLayout(spec, c.dir);
+        const vp = computeFitViewport({ positions, canvasWidth: c.w, canvasHeight: c.h });
+        expect(vp.zoom).toBeGreaterThanOrEqual(CANVAS_MIN_ZOOM);
+        expect(vp.zoom).toBeLessThanOrEqual(CANVAS_MAX_ZOOM);
+
+        // Every single node must be fully inside [0..w] x [0..h]
+        for (const p of Object.values(positions)) {
+          const left = p.x * vp.zoom + vp.x;
+          const right = (p.x + NODE_WIDTH) * vp.zoom + vp.x;
+          const top = p.y * vp.zoom + vp.y;
+          const bottom = (p.y + NODE_HEIGHT) * vp.zoom + vp.y;
+          expect(left).toBeGreaterThanOrEqual(0);
+          expect(right).toBeLessThanOrEqual(c.w + 1);
+          expect(top).toBeGreaterThanOrEqual(0);
+          expect(bottom).toBeLessThanOrEqual(c.h + 1);
+        }
+
+        const tier = getZoomTier(vp.zoom);
+        expect(fontForTier[tier] * vp.zoom).toBeGreaterThanOrEqual(11);
+        expect(NODE_HEIGHT * vp.zoom).toBeGreaterThanOrEqual(32);
+      }
+    }
+  });
+
+  it('per-frame constrainViewportToNodes guarantees >= 1 node (>=20x20px) across all 6 sizes, 3 zooms, 8 directions, and empty strips beside 1-column ranks', () => {
+    const canvases = [
+      { w: 1440, h: 742, dir: 'LR' as const },
+      { w: 1024, h: 610, dir: 'LR' as const },
+      { w: 820, h: 985, dir: 'TB' as const },
+      { w: 768, h: 829, dir: 'TB' as const },
+      { w: 390, h: 610, dir: 'TB' as const },
+      { w: 360, h: 515, dir: 'TB' as const },
+    ];
+    const dirs8 = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [-1, 1], [1, -1], [-1, -1],
+    ] as const;
+
+    for (const c of canvases) {
+      for (const presetId of PRESET_IDS) {
+        const positions = computeDagreLayout(PRESETS[presetId].spec, c.dir);
+        const fitVp = computeFitViewport({ positions, canvasWidth: c.w, canvasHeight: c.h });
+        const zooms = [CANVAS_MIN_ZOOM, fitVp.zoom, CANVAS_MAX_ZOOM];
+
+        for (const zoom of zooms) {
+          // Simulate frame-by-frame continuous drag along all 8 directions including empty strips
+          for (const [dx, dy] of dirs8) {
+            for (let step = 1; step <= 20; step++) {
+              const candidate = {
+                x: fitVp.x + dx * step * 180,
+                y: fitVp.y + dy * step * 180,
+                zoom,
+              };
+              const constrained = constrainViewportToNodes(candidate, positions, c.w, c.h);
+              expect(countVisibleNodes(constrained, positions, c.w, c.h, 20)).toBeGreaterThanOrEqual(1);
+            }
+          }
+
+          // Specifically probe empty left/right outer strips beside 1-column top rank at maxZoom
+          const clientPos = positions['client']!;
+          for (const offsetX of [-600, -350, 350, 600]) {
+            const candidate = {
+              x: -clientPos.x * zoom + offsetX,
+              y: -clientPos.y * zoom,
+              zoom,
+            };
+            const constrained = constrainViewportToNodes(candidate, positions, c.w, c.h);
+            expect(countVisibleNodes(constrained, positions, c.w, c.h, 20)).toBeGreaterThanOrEqual(1);
+          }
         }
       }
     }
+  });
+
+  it('refocuses a selected node back inside the canvas when opening a docked drawer narrows canvas width', () => {
+    const positions = computeDagreLayout(PRESETS['commerce-500k'].spec, 'LR');
+    const wideFit = computeFitViewport({ positions, canvasWidth: 1440, canvasHeight: 742 });
+    const dbPos = positions['order-db']!;
+
+    // Narrow canvas from 1440 -> 660 (e.g., 1024px desktop with docked drawer)
+    const narrowedW = 660;
+    const narrowedH = 610;
+    const focused = focusNodeInViewport({
+      viewport: wideFit,
+      nodePosition: dbPos,
+      positions,
+      canvasWidth: narrowedW,
+      canvasHeight: narrowedH,
+    });
+    const insets = getFitViewInsets(narrowedW, narrowedH);
+
+    const left = dbPos.x * focused.zoom + focused.x;
+    const right = (dbPos.x + NODE_WIDTH) * focused.zoom + focused.x;
+    const top = dbPos.y * focused.zoom + focused.y;
+    const bottom = (dbPos.y + NODE_HEIGHT) * focused.zoom + focused.y;
+
+    expect(left).toBeGreaterThanOrEqual(insets.left - 1);
+    expect(right).toBeLessThanOrEqual(narrowedW - insets.right + 1);
+    expect(top).toBeGreaterThanOrEqual(insets.top - 1);
+    expect(bottom).toBeLessThanOrEqual(narrowedH - insets.bottom + 1);
   });
 });
 
