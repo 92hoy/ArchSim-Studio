@@ -57,7 +57,8 @@ export const TOOLS = [
     run: ({ spec, workload, killed }) => {
       const parsed = parseArchitecture(spec);
       if (!parsed.ok) return invalid(parsed.issues);
-      return result({ ok: true, result: simulate(parsed.spec, workload, { killed }), diagnoses: diagnose(parsed.spec, workload, { killed }) });
+      const simulated = simulate(parsed.spec, workload, { killed });
+      return result({ ok: true, result: simulated, diagnoses: diagnose(parsed.spec, workload, { killed }, simulated) });
     },
   }),
   defineTool({
@@ -68,7 +69,9 @@ export const TOOLS = [
     runtime: VerifyInput.extend(looseSpec),
     run: ({ spec, patch, workload, killed }) => {
       const parsed = parseArchitecture(spec);
-      return parsed.ok ? result({ ...verifyPatch(parsed.spec, patch, workload, { killed }) }) : invalid(parsed.issues);
+      if (!parsed.ok) return invalid(parsed.issues);
+      const verified = verifyPatch(parsed.spec, patch, workload, { killed });
+      return verified.ok ? result({ ...verified }) : invalid(verified.issues);
     },
   }),
   defineTool({

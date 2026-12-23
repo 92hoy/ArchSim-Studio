@@ -20,9 +20,10 @@ export const generateRoutes = new Hono<AppEnv>().post('/', rateLimit, async (c) 
 
   try {
     const sources = await retrieveEvidence(c.env, prompt).catch((error: unknown) => {
-      if (error instanceof GeminiError && error.kind === 'RATE_LIMITED') throw error;
+      if (error instanceof GeminiError) throw error;
+      // 근거가 없는 것(422)과 검색 서비스 장애(503)를 구분한다.
       console.warn(JSON.stringify({ event: 'rag_error', name: error instanceof Error ? error.name : 'unknown' }));
-      return [];
+      throw new ApiFailure('LLM_UNAVAILABLE', '근거 검색 서비스를 사용할 수 없습니다');
     });
     if (!sources.length) throw new ApiFailure('INSUFFICIENT_EVIDENCE', '신뢰할 수 있는 근거 패턴을 찾지 못해 생성하지 않았습니다');
 

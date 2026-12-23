@@ -3,6 +3,7 @@
  * 현행 스펙 2026-07-28(요청별 _meta, server/discover)과 initialize 기반 이전 버전을 같은 엔드포인트에서 지원한다.
  * https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
  */
+import { isAllowedMcpOrigin } from './origin';
 import { TOOLS } from './tools';
 
 export const MODERN_VERSION = '2026-07-28';
@@ -14,10 +15,15 @@ const INSTRUCTIONS = 'Design loop: get_preset_architecture, then parse_and_valid
 const CACHE_HINT = { ttlMs: 3_600_000, cacheScope: 'public' };
 const META = 'io.modelcontextprotocol/';
 
-/** DNS rebinding 방어. 요청 Host는 공격자가 정할 수 있어 비교 기준으로 쓰지 않는다. */
-const ALLOWED_ORIGIN_HOSTS = new Set(['archsim-studio.hoy9209.workers.dev', 'localhost', '127.0.0.1', '[::1]']);
+const PREFLIGHT_HEADERS = {
+  'access-control-allow-methods': 'POST',
+  'access-control-allow-headers': 'accept, content-type, last-event-id, mcp-method, mcp-name, mcp-protocol-version, mcp-session-id',
+  'access-control-max-age': '86400',
+};
 
-const CODE = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603, HEADER_MISMATCH: -32020, UNSUPPORTED_VERSION: -32022 } as const;
+const CODE = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603, HEADER_MISMATCH: -32020, UNSUPPORTED_VERSION: -32022, /** 스펙 예약 범위 밖의 애플리케이션 코드 */ RATE_LIMITED: 429 } as const;
+/** 프로토콜 버전과 무관하게 HTTP 상태로도 알리는 오류 */
+const TRANSPORT_CODES: readonly number[] = [CODE.HEADER_MISMATCH, CODE.UNSUPPORTED_VERSION, CODE.RATE_LIMITED];
 
 type Id = string | number | null;
 type Json = Record<string, unknown>;
@@ -42,10 +48,26 @@ const errorMessage = (id: Id | undefined, code: number, message: string, data?: 
 });
 const reject = (status: number, id: Id | undefined, code: number, message: string, data?: unknown) => Response.json(errorMessage(id, code, message, data), { status });
 
-export const MCP_BODY_TOO_LARGE = errorMessage(null, CODE.INVALID_REQUEST, 'Request body exceeds 64KB');
+export interface McpOptions {
+  /** tools/call 실행 직전에 호출한다. false면 429로 거절한다. */
+  allowToolCall(): Promise<boolean>;
+}
 
-export async function handleMcp(request: Request): Promise<Response> {
-  if (!isAllowedOrigin(request.headers.get('origin'))) return reject(403, undefined, CODE.INVALID_REQUEST, 'Origin not allowed');
+export const rejectLargeBody = (request: Request) => withCors(request, () => reject(413, null, CODE.INVALID_REQUEST, 'Request body exceeds 64KB'));
+export const handleMcp = (request: Request, options: McpOptions) => withCors(request, () => handlePost(request, options));
+
+/** Origin을 검증하고, 허용된 Origin에만 CORS 헤더를 붙인다. Origin이 없는 서버·CLI 요청은 그대로 처리한다. */
+async function withCors(request: Request, respond: () => Response | Promise<Response>): Promise<Response> {
+  const origin = request.headers.get('origin');
+  if (origin === null) return respond();
+  if (!isAllowedMcpOrigin(origin)) return reject(403, undefined, CODE.INVALID_REQUEST, 'Origin not allowed');
+  const response = request.method === 'OPTIONS' ? new Response(null, { status: 204, headers: PREFLIGHT_HEADERS }) : await respond();
+  response.headers.set('access-control-allow-origin', origin);
+  response.headers.append('vary', 'Origin');
+  return response;
+}
+
+async function handlePost(request: Request, { allowToolCall }: McpOptions): Promise<Response> {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
 
   let message: unknown;
@@ -67,24 +89,18 @@ export async function handleMcp(request: Request): Promise<Response> {
     if (message.params !== undefined && !isObject(message.params)) throw new RpcError(CODE.INVALID_PARAMS, 'params must be an object', 400);
     const params = message.params ?? {};
     modern = negotiateEra(request.headers, method, params);
+    if (method === 'tools/call' && !(await allowToolCall())) throw new RpcError(CODE.RATE_LIMITED, 'Rate limit exceeded. Retry in 60 seconds', 429);
     const result = modern ? withModernFields(handleModern(method, params)) : handleLegacy(method, params);
     return Response.json({ jsonrpc: '2.0', id: requestId, result });
   } catch (error) {
     if (error instanceof RpcError) {
-      const transportLevel = error.code === CODE.HEADER_MISMATCH || error.code === CODE.UNSUPPORTED_VERSION;
-      return reject(modern || transportLevel ? error.modernStatus : 200, requestId, error.code, error.message, error.data);
+      const status = modern || TRANSPORT_CODES.includes(error.code) ? error.modernStatus : 200;
+      const response = reject(status, requestId, error.code, error.message, error.data);
+      if (error.code === CODE.RATE_LIMITED) response.headers.set('retry-after', '60');
+      return response;
     }
     console.error(JSON.stringify({ event: 'mcp_error', method, name: error instanceof Error ? error.name : 'unknown' }));
     return reject(modern ? 500 : 200, requestId, CODE.INTERNAL, 'Internal error');
-  }
-}
-
-function isAllowedOrigin(origin: string | null): boolean {
-  if (origin === null) return true;
-  try {
-    return ALLOWED_ORIGIN_HOSTS.has(new URL(origin).hostname);
-  } catch {
-    return false;
   }
 }
 

@@ -2,6 +2,7 @@ import { parseArchitecture, type ArchSpec } from '@shared/dsl';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { z } from 'zod';
 import { zodIssues } from '../harness';
+import { isLocalOrigin } from '../mcp/origin';
 import type { AppEnv } from './env';
 import { ApiFailure } from './errors';
 
@@ -28,12 +29,29 @@ export function requireDb(c: Context<AppEnv>): D1Database {
   return c.env.DB;
 }
 
-/** 쓰기·LLM 라우트 공용. IP별 한도를 라우트 전체가 공유한다. */
-export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const limiter = c.env.RATE_LIMITER;
-  if (limiter) {
-    const { success } = await limiter.limit({ key: c.req.header('cf-connecting-ip') ?? 'unknown' });
-    if (!success) throw new ApiFailure('RATE_LIMITED', '요청이 너무 많습니다. 잠시 후 다시 시도하세요');
+/**
+ * 다른 사이트가 방문자의 브라우저로 쓰기 요청을 보내지 못하게 한다.
+ * application/json은 브라우저 단순 요청이 될 수 없어 preflight에서 막히고, Origin 검사가 이를 한 번 더 막는다.
+ */
+export const guardWrites: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
+    const origin = c.req.header('origin');
+    if (origin !== undefined && origin !== new URL(c.req.url).origin && !isLocalOrigin(origin)) throw new ApiFailure('INVALID_REQUEST', '허용되지 않은 출처의 요청입니다');
+    const mediaType = c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase();
+    if (mediaType !== 'application/json') throw new ApiFailure('INVALID_REQUEST', 'Content-Type은 application/json이어야 합니다');
   }
+  await next();
+};
+
+/** IP별 한도. scope가 다르면 한도를 따로 센다. */
+export async function withinRateLimit(c: Context<AppEnv>, scope: 'api' | 'mcp'): Promise<boolean> {
+  const limiter = c.env.RATE_LIMITER;
+  if (!limiter) return true;
+  return (await limiter.limit({ key: `${scope}:${c.req.header('cf-connecting-ip') ?? 'unknown'}` })).success;
+}
+
+/** 쓰기·LLM 라우트 공용. */
+export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!(await withinRateLimit(c, 'api'))) throw new ApiFailure('RATE_LIMITED', '요청이 너무 많습니다. 잠시 후 다시 시도하세요');
   await next();
 };

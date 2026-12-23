@@ -1,5 +1,5 @@
 import { PRESETS } from '@shared/dsl';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import app from '../worker/index';
 
 const { spec, workload } = PRESETS['commerce-500k'];
@@ -28,8 +28,39 @@ describe('전송 계층', () => {
   });
   it('허용하지 않은 Origin은 403', async () => {
     const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
-    for (const origin of ['https://evil.example', 'null', 'https://archsim-studio.hoy9209.workers.dev.evil.example']) expect((await send(ping, { origin })).status).toBe(403);
+    for (const origin of ['https://evil.example', 'null', 'http://archsim-studio.hoy9209.workers.dev', 'https://archsim-studio.hoy9209.workers.dev.evil.example']) expect((await send(ping, { origin })).status).toBe(403);
     for (const origin of ['https://archsim-studio.hoy9209.workers.dev', 'http://localhost:6274']) expect((await send(ping, { origin })).status).toBe(200);
+  });
+  it('허용된 Origin에만 preflight와 CORS 헤더를 준다', async () => {
+    const request = (method: string, headers: Record<string, string>, body?: string) => app.request('/mcp', { method, headers, body }, {});
+    const origin = 'http://localhost:6274';
+    const preflight = await request('OPTIONS', { origin, 'access-control-request-method': 'POST' });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+    expect(preflight.headers.get('access-control-allow-headers')).toContain('mcp-protocol-version');
+    const large = 'x'.repeat(65 * 1024);
+    for (const body of ['{', large, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })]) {
+      const res = await request('POST', { origin }, body);
+      expect(res.headers.get('access-control-allow-origin')).toBe(origin);
+      expect(res.headers.get('vary')).toContain('Origin');
+    }
+    const denied = await request('OPTIONS', { origin: 'https://evil.example' });
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get('access-control-allow-origin')).toBeNull();
+    expect((await request('OPTIONS', {})).status).toBe(405);
+  });
+  it('tools/call만 별도 키로 제한한다', async () => {
+    const limit = vi.fn(async () => ({ success: false }));
+    const env = { RATE_LIMITER: { limit } as unknown as RateLimit };
+    const post = (method: string, params?: object) =>
+      app.request('/mcp', { method: 'POST', headers: { 'cf-connecting-ip': '1.2.3.4' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }, env);
+    expect((await post('tools/list')).status).toBe(200);
+    expect(limit).not.toHaveBeenCalled();
+    const res = await post('tools/call', { name: 'get_preset_architecture', arguments: { id: 'url-shortener' } });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('60');
+    expect(await res.json()).toMatchObject({ id: 1, error: { code: 429 } });
+    expect(limit).toHaveBeenCalledExactlyOnceWith({ key: 'mcp:1.2.3.4' });
   });
   it('파싱 오류, 배치, 잘못된 요청, 과대 본문', async () => {
     expect(await send('{')).toMatchObject({ status: 400, body: { id: null, error: { code: -32700 } } });
@@ -113,5 +144,7 @@ describe('Tool', () => {
     expect((await tool('verify_architecture_patch', { spec, workload, patch: patch({ replicas: 2 }) })).structuredContent.report.verdict).toBe('improved');
     expect((await tool('verify_architecture_patch', { spec, workload, patch: patch({ tier: 'small' }) })).structuredContent.report.verdict).toBe('regressed');
     expect((await tool('verify_architecture_patch', { spec, workload, patch: patch({}) })).isError).toBe(true);
+    const missing = { title: 't', rationale: 'r', ops: [{ op: 'remove_node', nodeId: 'ghost' }] };
+    expect(await tool('verify_architecture_patch', { spec, workload, patch: missing })).toMatchObject({ isError: true, structuredContent: { ok: false, issues: [{ code: 'PATCH_ERROR' }] } });
   });
 });

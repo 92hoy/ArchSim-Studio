@@ -1,4 +1,4 @@
-import type { Diagnosis, HarnessRun, HarnessState, HarnessStep, RagSource } from '@shared/api/contracts';
+import type { Diagnosis, HarnessRun, HarnessStep, RagSource } from '@shared/api/contracts';
 import type { ArchPatch, ArchSpec, ValidationIssue, Workload } from '@shared/dsl';
 
 export interface HarnessInput {
@@ -25,8 +25,10 @@ export interface HarnessStore {
   create(run: HarnessRun, step: HarnessStep): Promise<void>;
   /** run 갱신과 단계 로그 추가를 원자적으로 수행한다. tokenHash=null이면 토큰을 지운다. */
   save(run: HarnessRun, step: HarnessStep, tokenHash: string | null): Promise<void>;
-  /** 승인 대기 중이고 해시가 일치할 때만 토큰을 소비하고 next로 옮긴다. 정확히 한 호출만 true를 받는다. */
-  claim(runId: string, tokenHash: string, next: HarnessState, at: string): Promise<boolean>;
+  /** 승인 대기 중이고 해시가 일치할 때만 토큰 소비, run 갱신, 단계 로그 추가를 원자적으로 수행한다. 정확히 한 호출만 true를 받는다. */
+  claim(run: HarnessRun, step: HarnessStep, tokenHash: string): Promise<boolean>;
+  /** 이 실행에서 실제로 발급되어 이미 소비된 토큰인지 확인한다. */
+  wasConsumed(runId: string, tokenHash: string): Promise<boolean>;
   load(runId: string): Promise<HarnessRun | null>;
 }
 
