@@ -47,6 +47,22 @@ jobs:
           uv run --python 3.12 --project evals --frozen
           python evals/export_report.py --mode offline-mock --output evals/offline-eval-report.json
 
+      - name: Upload offline eval report to Worker /api/eval (main push + secret only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          EVAL_INGEST_TOKEN: ${{ secrets.EVAL_INGEST_TOKEN }}
+        run: |
+          if [ -z "${EVAL_INGEST_TOKEN:-}" ]; then
+            echo "EVAL_INGEST_TOKEN secret is not configured; skipping /api/eval upload."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -X POST "https://archsim-studio.hoy9209.workers.dev/api/eval" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${EVAL_INGEST_TOKEN}" \
+            --data-binary "@evals/offline-eval-report.json" >/dev/null
+          echo "Uploaded offline eval report to /api/eval."
+
       - name: Upload offline eval report artifact
         if: always()
         uses: actions/upload-artifact@v4

@@ -58,4 +58,31 @@
   - `offline-mock` 모드는 결정론적 DSL·시뮬레이터·가드레일 회귀 검증이며 실제 LLM 생성 품질을 측정하지 않음(`judgeScore: null`). 실제 LLM 평가는 `GEMINI_API_KEY`가 설정된 환경 또는 `workflow_dispatch`의 `live-gemini-eval` 잡에서 수행해야 함.
   - 현재 환경에는 `GEMINI_API_KEY`가 없어 실제 네트워크 `live-gemini` 호출은 실행하지 않았으며, HTTP 429·깨진 JSON·정상 응답·헤더 인증 경로는 오프라인 모킹 테스트로 검증함.
 - **코디네이터 요청**:
-  - 없음(`shared/`, `package.json`, 루트 설정 변경 없이 완료). 추후 WT-A의 `POST /api/eval` 엔드포인트 머지 후 GitHub Actions에서 리포트 업로드를 연동하려면 `EVAL_INGEST_TOKEN` 시크릿과 배포 URL을 워크플로우에 선택 단계로 추가할 수 있음.
+  - 없음(`shared/`, `package.json`, 루트 설정 변경 없이 완료).
+
+---
+
+## 5. 교차 감사 후속 수정 (F-02, F-07, F-11, pytest 최적화)
+
+### 수정 내역
+1. **F-02 (`evals/generate_bridge.ts`, `evals/bridge.py`, `evals/llm_judge.py`, `evals/deterministic.py`, `evals/export_report.py`)**
+   - `evals/generate_bridge.ts` 추가 (`tsx` 실행): `worker/gemini.ts`(`GEMINI.generationModel = 'gemini-helium'`, Interactions API `api-revision: 2026-05-20`, `thinking_level: 'low'`, `max_output_tokens: 16384`), `worker/prompts.ts`(`generateSpec`, `GENERATE_SYSTEM`, `ALLOWED_LINKS`), `worker/model-schema.ts`(`toModelSchema`), `shared/dsl`(`withSelfCorrection`, `parseArchitecture`), `scripts/patterns.ts`(`PATTERNS`)를 직접 import해 호출. `worker/`는 수정하지 않음.
+   - **CI RAG 차이 명시**: CI 환경에서는 Cloudflare Vectorize를 조회할 수 없으므로 `scripts/patterns.ts` 전체 패턴 말뭉치(25건)를 고정 근거(`evidenceSource: 'static-patterns'`)로 주입하며, 이 차이를 `export_report.py` 요약 출력과 본 dev-log에 명시함.
+   - **심사 모델 분리**: 생성 모델은 운영(`worker/gemini.ts`의 `gemini-helium`)을 그대로 따르고, 심사 모델은 별도 상수 `DEFAULT_JUDGE_MODEL = "gemini-4-hydrogen"`(`GEMINI_JUDGE_MODEL` 환경변수로 재정의 가능)로 분리해 자기 심사 편향을 방지.
+   - **live-gemini 분모 분리**: `live-gemini` 모드에서는 실제 LLM이 생성한 시나리오 집합(`candidate_scope_ids`, 10건)만으로 `schemaValidity`와 `hallucinationRate`를 집계해 정적 패치 가드레일 프리셋(`GS-22`~`GS-28`)이 실패율을 희석하지 않도록 수정.
+   - **비밀값 격리**: `GEMINI_API_KEY`는 자식 프로세스 환경변수로만 전달(`call_generate_bridge`)하고 stdin·CLI 인자·로그·오류 메시지에 절대 출력하지 않으며, 오류 문자열에서도 자동 마스킹.
+2. **F-11 (`evals/generate_bridge.ts`, `evals/bridge.py`, `evals/deterministic.py`, `evals/export_report.py`)**
+   - `evals/deterministic.py`에서 중복 정의되었던 `EVAL_GATES` 딕셔너리를 제거하고, `evals/generate_bridge.ts` `{ op: 'meta' }`가 `shared/api/contracts.ts`의 `EVAL_GATES`를 직접 반환하도록 단일화(`load_bridge_meta` / `load_eval_gates`, 프로세스 내 `lru_cache`).
+3. **F-07 (`.github/workflows/offline-eval.yml`)**
+   - `offline-eval` 잡에 `if: github.event_name == 'push' && github.ref == 'refs/heads/main'` 조건의 선택적 업로드 단계를 추가.
+   - 대상: `https://archsim-studio.hoy9209.workers.dev/api/eval`, `Authorization: Bearer ${EVAL_INGEST_TOKEN}`, `Content-Type: application/json`.
+   - `EVAL_INGEST_TOKEN` 시크릿이 미설정이면 건너뛰고 종료 코드 `0`으로 성공 처리. PR(`pull_request`)에서는 해당 단계가 실행되지 않으며 시크릿을 참조하지 않음.
+4. **pytest 실행 시간 단축 (`evals/tests/test_archsim_eval.py`)**
+   - 테스트를 하나도 빼지 않고 오히려 회귀 테스트 4건을 추가(19 → 23 tests)하면서, 모듈 스코프 fixture(`generate_bridge_bootstrap`, `cached_bridge`, `golden_result`)로 `evals/generate_bridge.ts`와 `shared/cli.ts` 배치 호출을 묶고 결과를 공유해 단독 실행 시간을 **~25~37s → 6.76s**로 단축.
+
+### 후속 검증 결과
+- `uv run --python 3.12 --project evals --frozen pytest evals/tests -q`: **23 passed in 6.76s** (F-02/F-07/F-11 회귀 테스트 포함, 오프라인)
+- `uv run --python 3.12 --project evals --frozen python evals/export_report.py --mode offline-mock`: **PASSED** (`total=28`, `schemaValidity=100%`, `diagnosisAccuracy=100%`, `hallucinationRate=0%`, `guardrailPassRate=100%`, `judgeScore=null`, `check_eval_report` 통과, exit code 0)
+- `evals/generate_bridge.ts` TypeScript 엄격 검사: **0 diagnostics**
+- `npm run typecheck`, `npm run test` (8 files, 112 passed), `npm run build`: **모두 동시 실행 통과**
+
