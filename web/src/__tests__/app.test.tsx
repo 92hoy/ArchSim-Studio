@@ -2,11 +2,12 @@
 import type { EvalResponse, HarnessActionResponse, HarnessRun } from '@shared/api/contracts';
 import { applyPatch, KRR_PULSE_URL, PRESETS } from '@shared/dsl';
 import { buildDeltaReport, diagnose, HIGH_LATENCY_P95_MS, simulate } from '@shared/simulator';
-import { KpiHud } from '../components/KpiHud';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { GUIDE_BANNER_STORAGE_KEY } from '../components/GuideBanner';
+import { KpiHud } from '../components/KpiHud';
 
 // Polyfill ResizeObserver & DOMMatrixReadOnly for @xyflow/react under jsdom
 beforeAll(() => {
@@ -28,6 +29,15 @@ beforeAll(() => {
     HTMLElement.prototype.scrollIntoView = () => {};
   }
 });
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', {
+    writable: true,
+    configurable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event('resize'));
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -78,8 +88,9 @@ function makeHarnessRun(overrides: Partial<HarnessRun> = {}): HarnessRun {
   };
 }
 
-describe('ArchSim Studio UI', () => {
+describe('ArchSim Studio UI (UX Overhaul)', () => {
   beforeEach(() => {
+    setViewportWidth(1440);
     localStorage.clear();
     sessionStorage.clear();
   });
@@ -89,36 +100,86 @@ describe('ArchSim Studio UI', () => {
     vi.restoreAllMocks();
   });
 
-  it('updates KPI HUD immediately when a node is killed and recovered', async () => {
+  it('starts with closed drawer on desktop, shows dismissible guide banner persisted safely to localStorage', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App />);
+
+    // Right drawer starts closed so desktop canvas gets >=70% area
+    expect(screen.queryByTestId('workspace-drawer')).toBeNull();
+
+    // Guide banner visible on first entry and persisted on dismiss
+    const banner = screen.getByTestId('guide-banner');
+    expect(banner.textContent).toContain('1. 프리셋 선택');
+    expect(banner.textContent).toContain('3. AI 자동 개선으로 전/후 비교');
+
+    await user.click(screen.getByTestId('guide-banner-close'));
+    expect(screen.queryByTestId('guide-banner')).toBeNull();
+    expect(localStorage.getItem(GUIDE_BANNER_STORAGE_KEY)).toBe('1');
+    unmount();
+
+    // Re-mount remembers dismissed state
+    render(<App />);
+    expect(screen.queryByTestId('guide-banner')).toBeNull();
+  });
+
+  it('handles localStorage access failure safely without crashing', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+
+    render(<App />);
+    expect(screen.getByTestId('guide-banner')).toBeTruthy();
+    await user.click(screen.getByTestId('guide-banner-close'));
+    expect(screen.queryByTestId('guide-banner')).toBeNull();
+  });
+
+  it('updates KPI HUD immediately when a node is killed and recovered via Inspector and Reset button', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     // Initial commerce-500k has sync alive and 1 SPOF (order-db)
-    expect(screen.getByTestId('kpi-availability').textContent).toContain('동기 경로 정상');
+    expect(screen.getByTestId('kpi-availability').textContent).toContain('정상');
     expect(screen.getByTestId('kpi-spof').textContent).toContain('1개');
 
-    // Select order-db from inspector list and click Kill
-    await user.click(within(screen.getByTestId('inspector-empty')).getByRole('button', { name: /주문 DB/ }));
+    // Click SPOF KPI chip to open Inspector on order-db
+    await user.click(screen.getByTestId('kpi-spof'));
+    expect(screen.getByTestId('workspace-drawer')).toBeTruthy();
     await user.click(screen.getByTestId('inspector-kill-btn'));
 
     // Killing order-db breaks sync path -> 0.000% availability & 10,000 ms p95
     expect(screen.getByTestId('kpi-availability').textContent).toContain('0.000%');
-    expect(screen.getByTestId('kpi-availability').textContent).toContain('동기 경로 단절');
+    expect(screen.getByTestId('kpi-availability').textContent).toContain('단절');
     expect(screen.getByTestId('kpi-p95').textContent).toContain('10,000 ms');
     expect(screen.getByTestId('inspector-panel').textContent).toContain('중단됨 (Kill)');
 
-    // Recover restores sync path
-    await user.click(screen.getByTestId('inspector-kill-btn'));
-    expect(screen.getByTestId('kpi-availability').textContent).toContain('동기 경로 정상');
+    // Always-visible bottom-right [장애 초기화] button restores sync path
+    const resetBtn = screen.getByTestId('canvas-reset-killed') as HTMLButtonElement;
+    expect(resetBtn.disabled).toBe(false);
+    await user.click(resetBtn);
+    expect(screen.getByTestId('kpi-availability').textContent).toContain('정상');
+    expect(resetBtn.disabled).toBe(true);
   });
 
-  it('edits node tier/replicas via applyPatch in Inspector and shows issues on invalid values', async () => {
+  it('keeps Advanced Settings collapsed by default and edits node tier/replicas via applyPatch with issue display', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Select order-db (initially medium x 1, SPOF = 1)
-    await user.click(within(screen.getByTestId('inspector-empty')).getByRole('button', { name: /주문 DB/ }));
+    // Open order-db in Inspector via SPOF chip
+    await user.click(screen.getByTestId('kpi-spof'));
     expect(screen.getByTestId('kpi-spof').textContent).toContain('1개');
+
+    // Advanced Settings accordion starts collapsed
+    const advToggle = screen.getByTestId('inspector-advanced-toggle');
+    expect(advToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('inspector-tier-select')).toBeNull();
+
+    // Expand Advanced Settings
+    await user.click(advToggle);
+    expect(advToggle.getAttribute('aria-expanded')).toBe('true');
 
     // Increase replicas to 2 -> resolves SPOF
     await user.click(screen.getByRole('button', { name: '레플리카 증가' }));
@@ -136,19 +197,43 @@ describe('ArchSim Studio UI', () => {
     expect(screen.getByTestId('inspector-patch-error').textContent).toContain('패치 검증 실패');
   });
 
-  it('renders KRR Pulse drilldown link with target="_blank" and rel="noopener noreferrer" for mq nodes', async () => {
+  it('shows KRR Pulse deep broker simulator link OUTSIDE accordion across desktop, tablet, and mobile viewports', async () => {
     const user = userEvent.setup();
-    render(<App />);
 
-    // Select order-mq in commerce-500k
-    await user.click(screen.getByRole('button', { name: /주문 이벤트/ }));
-    const link = screen.getByTestId('krr-pulse-link');
-    expect(link.getAttribute('href')).toBe(KRR_PULSE_URL);
-    expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    for (const width of [1440, 820, 390]) {
+      setViewportWidth(width);
+      const { unmount } = render(<App />);
+
+      // Click mq node (order-mq) directly on canvas
+      fireEvent.click(screen.getByTestId('arch-node-order-mq'));
+
+      // Check appropriate container mode per breakpoint
+      if (width >= 1024) {
+        expect(screen.getByTestId('workspace-drawer').getAttribute('data-drawer-mode')).toBe('docked');
+      } else if (width >= 768) {
+        expect(screen.getByTestId('workspace-drawer').getAttribute('data-drawer-mode')).toBe('slide-over');
+      } else {
+        expect(screen.getByTestId('workspace-bottom-sheet').getAttribute('data-drawer-mode')).toBe('bottom-sheet');
+      }
+
+      // Accordion is still closed, yet KRR Pulse card is prominently visible outside it!
+      expect(screen.getByTestId('inspector-advanced-toggle').getAttribute('aria-expanded')).toBe('false');
+      const link = screen.getByTestId('krr-pulse-link');
+      expect(link.getAttribute('href')).toBe(KRR_PULSE_URL);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.textContent).toContain('KRR Pulse 심화 브로커 시뮬레이터');
+
+      // Esc closes drawer/sheet cleanly
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByTestId('workspace-drawer')).toBeNull();
+      expect(screen.queryByTestId('workspace-bottom-sheet')).toBeNull();
+
+      unmount();
+    }
   });
 
-  it('sends exact HITL reject payload, never exposes approvalToken, and shows FAILED_SAFE original preserved notice', async () => {
+  it('starts harness immediately on AI CTA, sends exact HITL reject payload, never exposes approvalToken, and preserves FAILED_SAFE stepper integrity', async () => {
     const user = userEvent.setup();
     const secretToken = 'tok_secret_never_render_1234567890';
     const initialRun = makeHarnessRun();
@@ -175,13 +260,18 @@ describe('ArchSim Studio UI', () => {
     });
 
     render(<App />);
-    await user.click(screen.getByTestId('tab-harness'));
-    await user.click(screen.getByTestId('harness-start-btn'));
+    const cta = screen.getByTestId('ai-improve-cta');
+    expect(cta.getAttribute('data-emphasized')).toBe('true');
+    await user.click(cta);
 
-    // HITL card & timeline appear
+    // HITL card, 4-stage stepper & timeline appear immediately
     const card = await screen.findByTestId('hitl-approval-card');
     expect(card.textContent).toContain('주문 DB 이중화로 SPOF 해소');
     expect(card.textContent).toContain('유사도 87.0%');
+    expect(screen.getByTestId('stepper-step-diagnose').getAttribute('data-status')).toBe('done');
+    expect(screen.getByTestId('stepper-step-rag').getAttribute('data-status')).toBe('done');
+    expect(screen.getByTestId('stepper-step-approval').getAttribute('data-status')).toBe('active');
+    expect(screen.getByTestId('stepper-step-verified').getAttribute('data-status')).toBe('pending');
     expect(screen.getByTestId('harness-timeline').textContent).toContain('SPOF 1건');
 
     // Secret approvalToken must NEVER appear in DOM or Web Storage
@@ -195,6 +285,8 @@ describe('ArchSim Studio UI', () => {
     const failedBanner = await screen.findByTestId('harness-failed-safe');
     expect(failedBanner.textContent).toContain('사용자가 패치 적용을 거절했습니다.');
     expect(failedBanner.textContent).toContain('원본 아키텍처가 변경 없이 안전하게 유지되었습니다.');
+    expect(screen.getByTestId('stepper-step-approval').getAttribute('data-status')).toBe('failed');
+    expect(screen.getByTestId('stepper-step-verified').getAttribute('data-status')).toBe('pending');
 
     // Verify exact approve/reject request body
     const approveCall = fetchMock.mock.calls.find(([u]) => u === '/api/harness/approve');
@@ -207,7 +299,7 @@ describe('ArchSim Studio UI', () => {
     });
   });
 
-  it('handles retry with a new approvalToken card and applies resultSpec on VERIFIED', async () => {
+  it('handles retry with a new approvalToken card, rollback notice, and applies resultSpec on VERIFIED', async () => {
     const user = userEvent.setup();
     const token0 = 'tok_attempt_0_secret';
     const token1 = 'tok_attempt_1_secret';
@@ -267,8 +359,7 @@ describe('ArchSim Studio UI', () => {
     render(<App />);
     expect(screen.getByTestId('kpi-spof').textContent).toContain('1개');
 
-    await user.click(screen.getByTestId('tab-harness'));
-    await user.click(screen.getByTestId('harness-start-btn'));
+    await user.click(screen.getByTestId('ai-improve-cta'));
     await screen.findByTestId('hitl-approval-card');
 
     // Approve attempt 0 -> server rolls back and returns attempt 1 with new token
@@ -276,6 +367,7 @@ describe('ArchSim Studio UI', () => {
     await waitFor(() => {
       expect(screen.getByTestId('hitl-approval-card').textContent).toContain('시도 #1');
       expect(screen.getByTestId('hitl-approval-card').textContent).toContain('재시도 패치: 주문 DB 이중화');
+      expect(screen.getByTestId('harness-retry-notice').textContent).toContain('자동 롤백');
     });
     expect(document.body.innerHTML).not.toContain(token0);
     expect(document.body.innerHTML).not.toContain(token1);
@@ -283,6 +375,7 @@ describe('ArchSim Studio UI', () => {
     // Approve attempt 1 -> VERIFIED -> resultSpec applied to canvas (SPOF drops from 1 to 0)
     await user.click(screen.getByTestId('hitl-approve-btn'));
     await screen.findByTestId('harness-verified');
+    expect(screen.getByTestId('stepper-step-verified').getAttribute('data-status')).toBe('done');
     expect(screen.getByTestId('kpi-spof').textContent).toContain('0개');
 
     expect(approvePayloads).toEqual([
@@ -311,8 +404,8 @@ describe('ArchSim Studio UI', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => responses[idx++]!);
 
     render(<App />);
-    const textarea = screen.getByLabelText('아키텍처 설명 프롬프트');
-    await user.type(textarea, '고트래픽 실시간 결제 파이프라인 설계');
+    const input = screen.getByLabelText('아키텍처 설명 프롬프트');
+    await user.type(input, '고트래픽 실시간 결제 파이프라인 설계');
 
     // 503 error
     await user.click(screen.getByTestId('generate-submit'));
@@ -336,10 +429,10 @@ describe('ArchSim Studio UI', () => {
 
     // Local preset switching & simulation still work seamlessly
     await user.click(screen.getByTestId('preset-url-shortener'));
-    expect(screen.getByTestId('kpi-async').textContent).toContain('큐 없음');
+    expect(screen.getByTestId('kpi-spof').textContent).toContain('0개');
   });
 
-  it('renders Eval empty state when latest=null and explicit disclaimer when mode=offline-mock', async () => {
+  it('opens Eval modal with factual empty state when latest=null and explicit offline-mock disclaimer', async () => {
     const user = userEvent.setup();
     const emptyPayload: EvalResponse = { latest: null, history: [] };
     const mockReport: EvalResponse = {
@@ -368,7 +461,7 @@ describe('ArchSim Studio UI', () => {
     });
 
     render(<App />);
-    await user.click(screen.getByTestId('tab-eval'));
+    await user.click(screen.getByTestId('open-eval-modal'));
 
     // Empty state + trust principles (F-11: factual empty state only)
     const empty = await screen.findByTestId('eval-empty');
@@ -385,16 +478,31 @@ describe('ArchSim Studio UI', () => {
     expect(notice.textContent).toContain('실제 LLM 품질 측정이 아님');
     expect(within(panel).getByTestId('eval-metric-schemaValidity').textContent).toContain('96.4%');
     expect(within(panel).getByTestId('eval-metric-hallucinationRate').textContent).toContain('0.0%');
+
+    // Esc closes Eval modal
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('eval-modal')).toBeNull();
   });
 
-  it('shows current origin + /mcp in Remote MCP modal', async () => {
+  it('shows current origin + /mcp in Remote MCP modal and keeps Snapshot modal accessible', async () => {
     const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse({ snapshots: [] }));
+
     render(<App />);
     await user.click(screen.getByTestId('open-mcp-modal'));
     const modal = screen.getByTestId('mcp-modal');
     expect(within(modal).getByTestId('mcp-endpoint').textContent).toBe(`${window.location.origin}/mcp`);
     expect(modal.textContent).toContain('claude mcp add --transport http archsim-studio');
     expect(modal.textContent).toContain('mcpServers');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('mcp-modal')).toBeNull();
+
+    // Snapshot save/load modal remains accessible
+    await user.click(screen.getByTestId('open-snapshot-modal'));
+    expect(screen.getByTestId('snapshot-modal')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('snapshot-modal')).toBeNull();
   });
 
   it('F-04: disables Approve with stale warning when spec/workload/killed changes, while allowing Reject and Re-run', async () => {
@@ -414,15 +522,14 @@ describe('ArchSim Studio UI', () => {
     });
 
     render(<App />);
-    await user.click(screen.getByTestId('tab-harness'));
-    await user.click(screen.getByTestId('harness-start-btn'));
+    await user.click(screen.getByTestId('ai-improve-cta'));
     await screen.findByTestId('hitl-approval-card');
 
     expect((screen.getByTestId('hitl-approve-btn') as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByTestId('hitl-stale-warning')).toBeNull();
 
-    // Mutate workload slider after harness started
-    fireEvent.change(screen.getByTestId('slider-peak'), { target: { value: '10' } });
+    // Mutate traffic DAU slider after harness started
+    fireEvent.change(screen.getByTestId('slider-dau'), { target: { value: '6.5' } });
 
     const staleWarning = await screen.findByTestId('hitl-stale-warning');
     expect(staleWarning.textContent).toContain('현재 캔버스와 기준 스펙이 다릅니다');
@@ -465,24 +572,24 @@ describe('ArchSim Studio UI', () => {
     });
 
     render(<App />);
-    await user.click(screen.getByTestId('tab-harness'));
-    await user.click(screen.getByTestId('harness-start-btn'));
+    await user.click(screen.getByTestId('ai-improve-cta'));
     await screen.findByTestId('hitl-approval-card');
 
     // Start approve request (stays in-flight)
     await user.click(screen.getByTestId('hitl-approve-btn'));
 
-    // While approve is in-flight, user switches canvas to url-shortener
+    // While approve is in-flight, user switches canvas to url-shortener (5 nodes, has url-db, no order-db)
     await user.click(screen.getByTestId('preset-url-shortener'));
-    expect(screen.getByTestId('kpi-async').textContent).toContain('큐 없음');
+    expect(screen.getByTestId('arch-node-url-db')).toBeTruthy();
 
     // Now resolve the stale approve request with VERIFIED commerce-500k spec
     resolveApprove(jsonResponse({ run: verifiedRun, approvalToken: null }));
 
-    // Newer canvas (url-shortener, no queue) must NOT be overwritten, and stale VERIFIED notice appears
+    // Newer canvas (url-shortener) must NOT be overwritten, and stale VERIFIED notice appears
     const staleVerified = await screen.findByTestId('harness-verified-stale');
     expect(staleVerified.textContent).toContain('현재 캔버스와 기준 스펙이 다릅니다');
-    expect(screen.getByTestId('kpi-async').textContent).toContain('큐 없음');
+    expect(screen.getByTestId('arch-node-url-db')).toBeTruthy();
+    expect(screen.queryByTestId('arch-node-order-db')).toBeNull();
   });
 
   it('F-10(d): keeps in-memory approvalToken for retry on network error and 429, and discards it on 401/409', async () => {
@@ -519,8 +626,7 @@ describe('ArchSim Studio UI', () => {
     });
 
     render(<App />);
-    await user.click(screen.getByTestId('tab-harness'));
-    await user.click(screen.getByTestId('harness-start-btn'));
+    await user.click(screen.getByTestId('ai-improve-cta'));
     await screen.findByTestId('hitl-approval-card');
 
     // 1st click: network error -> token preserved, Approve button stays enabled
@@ -561,8 +667,7 @@ describe('ArchSim Studio UI', () => {
       });
 
       const { unmount } = render(<App />);
-      await user.click(screen.getByTestId('tab-harness'));
-      await user.click(screen.getByTestId('harness-start-btn'));
+      await user.click(screen.getByTestId('ai-improve-cta'));
       await screen.findByTestId('hitl-approval-card');
 
       await user.click(screen.getByTestId('hitl-approve-btn'));

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, Copy, Plug, X } from 'lucide-react';
+import { useDialogA11y } from '../lib/useDialogA11y';
 
 interface McpModalProps {
   open: boolean;
@@ -15,15 +16,7 @@ const MCP_TOOLS = [
 
 export function McpModal({ open, onClose }: McpModalProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  const { containerRef, closeButtonRef } = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -48,7 +41,6 @@ export function McpModal({ open, onClose }: McpModalProps) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
     } catch {
-      // Clipboard API may be unavailable in restricted contexts
       setCopiedKey(null);
     }
   };
@@ -63,20 +55,23 @@ export function McpModal({ open, onClose }: McpModalProps) {
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0f1621] p-5 shadow-2xl"
+        ref={containerRef}
+        tabIndex={-1}
+        className="max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0e1520] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Plug className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             <h2 id="mcp-modal-title" className="text-sm font-bold text-slate-100">
-              Remote MCP 서버 연결
+              Remote MCP 서버 연동
             </h2>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            aria-label="MCP 연결 모달 닫기"
+            aria-label="MCP 연동 모달 닫기"
             className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-slate-100"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -90,7 +85,7 @@ export function McpModal({ open, onClose }: McpModalProps) {
         {/* Endpoint */}
         <div className="mt-4 space-y-1.5">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">엔드포인트 URL</div>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#090d13] p-2">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#080c12] p-2">
             <code data-testid="mcp-endpoint" className="min-w-0 flex-1 truncate px-1.5 font-mono text-xs text-emerald-300">
               {mcpEndpoint}
             </code>
@@ -119,7 +114,7 @@ export function McpModal({ open, onClose }: McpModalProps) {
               <span>{copiedKey === 'claude' ? '복사됨' : '설정 복사'}</span>
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#090d13] p-3 font-mono text-[11px] text-sky-200">
+          <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#080c12] p-3 font-mono text-[11px] text-sky-200">
             {claudeCodeCmd}
           </pre>
         </div>
@@ -138,7 +133,7 @@ export function McpModal({ open, onClose }: McpModalProps) {
               <span>{copiedKey === 'cursor' ? '복사됨' : 'JSON 복사'}</span>
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#090d13] p-3 font-mono text-[11px] text-slate-200">
+          <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#080c12] p-3 font-mono text-[11px] text-slate-200">
             {cursorConfig}
           </pre>
         </div>
