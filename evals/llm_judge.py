@@ -1,9 +1,16 @@
-"""Gemini REST (stdlib urllib) candidate generator & LLM judge for live-gemini evals.
+"""Production-aligned live-gemini candidate runner + Gemini REST (stdlib urllib) judge.
 
-- Uses official Gemini Developer API Free Tier model ``gemini-4-hydrogen`` by default
-  (overrideable via ``GEMINI_MODEL`` env var).
-- Sends ``GEMINI_API_KEY`` strictly in the ``x-goog-api-key`` HTTP header (never in URL
-  query parameters, never logged or included in error strings).
+- Candidate generation in ``live-gemini`` mode delegates to ``evals/generate_bridge.ts``,
+  which imports production ``worker/gemini.ts`` (``GEMINI.generationModel``, Interactions API,
+  ``thinking_level: low``, ``max_output_tokens: 16384``), ``worker/prompts.ts``
+  (``GENERATE_SYSTEM``, ``ALLOWED_LINKS``), ``worker/model-schema.ts`` (``toModelSchema``),
+  ``shared/dsl`` (``withSelfCorrection``, ``parseArchitecture``), and ``scripts/patterns.ts``
+  as fixed CI evidence (since CI cannot query Cloudflare Vectorize).
+- Judging uses a SEPARATE model constant (``DEFAULT_JUDGE_MODEL = "gemini-4-hydrogen"``,
+  overrideable via ``GEMINI_JUDGE_MODEL`` env var) to avoid self-judging bias against the
+  production generator model.
+- Sends ``GEMINI_API_KEY`` strictly in environment variables (for TS bridge) or the
+  ``x-goog-api-key`` HTTP header (for REST judge) — never in URLs, stdin JSON, or logs.
 - HTTP 429 rate limits, network errors, invalid JSON, or out-of-range scores are ALWAYS
   treated as explicit failures (never defaulted to passing).
 - When ``GEMINI_API_KEY`` is absent, runs in ``offline-mock`` mode with ``judgeScore = None``.
@@ -18,13 +25,14 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
-from evals.bridge import BridgeFn, call_bridge
+from evals.bridge import BridgeError, BridgeFn, call_bridge, call_generate_bridge
 
-# Verified current Gemini Developer API Free Tier general-purpose model (Dec 2026 docs).
-# Legacy gemini-2.5-flash and gemini-3.5-flash are deprecated.
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+# Separate free-tier judge model (distinct from production generator GEMINI.generationModel
+# in worker/gemini.ts to avoid self-judging bias). Verified free tier in Dec 2026 docs.
+DEFAULT_JUDGE_MODEL = "gemini-4-hydrogen"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_HTTP_TIMEOUT_SECONDS = 30.0
 
@@ -62,7 +70,11 @@ class LiveGeminiResult:
     ok: bool
     judge_score: float | None
     candidates: dict[str, Any] | None = None
+    candidate_scope_ids: list[str] | None = None
     failures: list[dict[str, str]] = field(default_factory=list)
+    generation_model: str | None = None
+    judge_model: str | None = None
+    evidence_source: str | None = None
 
 
 OpenerFn = Callable[..., Any]
@@ -123,7 +135,7 @@ def call_gemini_json(
     if not api_key or not api_key.strip():
         raise GeminiCallError("MISSING_API_KEY", "GEMINI_API_KEY is required for live-gemini calls.")
 
-    resolved_model = model or os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+    resolved_model = model or os.environ.get("GEMINI_JUDGE_MODEL") or DEFAULT_JUDGE_MODEL
     url = f"{GEMINI_API_BASE}/{resolved_model}:generateContent"
 
     generation_config: dict[str, Any] = {
@@ -184,40 +196,6 @@ def call_gemini_json(
         raise GeminiCallError("PARSE_ERROR", f"Gemini model output was not valid JSON: {exc}") from exc
 
 
-def generate_candidate_spec(
-    prompt: str,
-    *,
-    api_key: str,
-    spec_json_schema: Mapping[str, Any],
-    model: str | None = None,
-    timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
-    opener: OpenerFn | None = None,
-) -> dict[str, Any]:
-    """Ask Gemini to generate an ArchSpec v1.0 topology JSON for a scenario prompt."""
-    system_instruction = (
-        "You are an architecture topology generator for ArchSim Studio. "
-        "Output ONLY a single JSON object conforming strictly to ArchSpec v1.0. "
-        "Do NOT include performance numbers (latencyMs, tps, p95Ms, availability, monthlyUsd) "
-        "or any keys outside the schema. Allowed node types, tiers, edges, and mq meta rules "
-        "are defined by this JSON Schema:\n"
-        f"{json.dumps(spec_json_schema, ensure_ascii=False)}"
-    )
-    parsed = call_gemini_json(
-        prompt,
-        api_key=api_key,
-        system_instruction=system_instruction,
-        model=model,
-        timeout=timeout,
-        opener=opener,
-    )
-    if not isinstance(parsed, dict):
-        raise GeminiCallError(
-            "PARSE_ERROR",
-            f"Generated candidate ArchSpec must be a JSON object, got {type(parsed).__name__}.",
-        )
-    return parsed
-
-
 def judge_candidate(
     prompt: str,
     candidate_spec: Any,
@@ -230,6 +208,7 @@ def judge_candidate(
 ) -> JudgeItemResult:
     """Score a candidate ArchSpec against the user prompt and deterministic validation result.
 
+    Uses ``DEFAULT_JUDGE_MODEL`` (separate from the production generator model).
     Returns ``JudgeItemResult(ok=False, score=None, error=...)`` on HTTP 429, network error,
     broken JSON, or out-of-range score. Never defaults errors to a passing score.
     """
@@ -291,23 +270,43 @@ def run_live_gemini(
     scenarios: Sequence[Mapping[str, Any]],
     *,
     api_key: str | None,
-    spec_json_schema: Mapping[str, Any],
     bridge_fn: BridgeFn | None = None,
-    model: str | None = None,
+    generate_bridge_fn: BridgeFn | None = None,
+    judge_model: str | None = None,
     timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
     opener: OpenerFn | None = None,
+    repo_root: Path | None = None,
 ) -> LiveGeminiResult:
-    """Run live Gemini generation + judging when ``api_key`` is set; otherwise offline-mock.
+    """Run production-aligned Gemini generation + separate-model judging when ``api_key`` is set.
 
-    In ``offline-mock`` mode (no API key), no HTTP requests are made and ``judge_score`` is ``None``.
-    In ``live-gemini`` mode, generates candidate specs for positive diagnosis scenarios, validates
-    them via ``shared/cli.ts``, and grades them with Gemini. Any HTTP 429 or parse error fails
-    the run (``ok=False``) and records the failure explicitly.
+    In ``offline-mock`` mode (no API key), no bridge generation or HTTP calls are made and
+    ``judge_score`` is ``None``.
+
+    In ``live-gemini`` mode:
+      1. Invokes ``evals/generate_bridge.ts`` (which calls production ``worker/prompts.ts``
+         ``generateSpec`` + ``worker/gemini.ts`` Interactions API + ``worker/model-schema.ts``
+         + ``shared/dsl`` ``withSelfCorrection`` with fixed ``scripts/patterns.ts`` evidence).
+      2. Validates generated candidates via ``shared/cli.ts``.
+      3. Grades each generated candidate with the separate ``judge_model`` (``DEFAULT_JUDGE_MODEL``).
+      4. Returns ``candidate_scope_ids`` so deterministic ``schemaValidity`` and
+         ``hallucinationRate`` measure ONLY the LLM-generated scenarios without preset dilution.
     """
     if not api_key or not api_key.strip():
-        return LiveGeminiResult(mode="offline-mock", ok=True, judge_score=None, candidates=None, failures=[])
+        return LiveGeminiResult(
+            mode="offline-mock",
+            ok=True,
+            judge_score=None,
+            candidates=None,
+            candidate_scope_ids=None,
+            failures=[],
+        )
 
-    run_bridge: BridgeFn = bridge_fn or call_bridge
+    resolved_judge_model = judge_model or os.environ.get("GEMINI_JUDGE_MODEL") or DEFAULT_JUDGE_MODEL
+    run_bridge: BridgeFn = bridge_fn or (lambda reqs: call_bridge(reqs, repo_root=repo_root))
+    run_generate_bridge: BridgeFn = generate_bridge_fn or (
+        lambda reqs: call_generate_bridge(reqs, api_key=api_key, repo_root=repo_root)
+    )
+
     target_scenarios = [
         s for s in scenarios if s.get("expected", {}).get("valid") is True and s.get("category") == "diagnosis"
     ]
@@ -317,36 +316,62 @@ def run_live_gemini(
             ok=False,
             judge_score=0.0,
             candidates={},
+            candidate_scope_ids=[],
             failures=[{"scenarioId": "live-gemini", "reason": "No positive diagnosis scenarios found for live eval."}],
+            judge_model=resolved_judge_model,
+        )
+
+    scope_ids = [s["id"] for s in target_scenarios]
+    gen_requests = [{"op": "generate", "prompt": s["prompt"]} for s in target_scenarios]
+
+    try:
+        gen_responses = run_generate_bridge(gen_requests)
+    except BridgeError as exc:
+        return LiveGeminiResult(
+            mode="live-gemini",
+            ok=False,
+            judge_score=0.0,
+            candidates={sid: None for sid in scope_ids},
+            candidate_scope_ids=scope_ids,
+            failures=[{"scenarioId": "live-gemini", "reason": f"Production generation bridge failed: {exc}"}],
+            judge_model=resolved_judge_model,
+            evidence_source="static-patterns",
         )
 
     candidates: dict[str, Any] = {}
     failures: list[dict[str, str]] = []
     all_ok = True
+    generation_model: str | None = None
+    evidence_source: str | None = "static-patterns"
 
-    for s in target_scenarios:
+    for s, gen_resp in zip(target_scenarios, gen_responses, strict=True):
         sid = s["id"]
-        try:
-            candidates[sid] = generate_candidate_spec(
-                s["prompt"],
-                api_key=api_key,
-                spec_json_schema=spec_json_schema,
-                model=model,
-                timeout=timeout,
-                opener=opener,
-            )
-        except GeminiCallError as exc:
+        if isinstance(gen_resp.get("model"), str):
+            generation_model = gen_resp["model"]
+        if isinstance(gen_resp.get("evidenceSource"), str):
+            evidence_source = gen_resp["evidenceSource"]
+
+        if gen_resp.get("ok") is True:
+            candidates[sid] = gen_resp.get("spec")
+        elif gen_resp.get("errorCode") == "VALIDATION_FAILED":
+            # Self-correction exhausted: keep raw candidate so deterministic metrics
+            # score schemaValidity & hallucinationRate accurately.
+            candidates[sid] = gen_resp.get("raw")
+        else:
+            # Infrastructure / 429 / missing key / internal errors always fail closed.
             all_ok = False
             candidates[sid] = None
+            err_code = gen_resp.get("errorCode", "UNAVAILABLE")
+            err_msg = _sanitize_error_text(str(gen_resp.get("message", "Generation failed")), api_key)
             failures.append(
                 {
                     "scenarioId": sid,
-                    "reason": f"Live Gemini generation failed ({exc.code}): {exc.message}",
+                    "reason": f"Live Gemini generation failed ({err_code}): {err_msg}",
                 }
             )
 
     # Batch-validate generated candidates via shared/cli.ts before judging.
-    val_requests = [{"op": "validate", "spec": candidates[s["id"]]} for s in target_scenarios]
+    val_requests = [{"op": "validate", "spec": candidates[sid]} for sid in scope_ids]
     val_responses = run_bridge(val_requests)
 
     scores: list[float] = []
@@ -360,7 +385,7 @@ def run_live_gemini(
             candidates[sid],
             val_resp,
             api_key=api_key,
-            model=model,
+            model=resolved_judge_model,
             timeout=timeout,
             opener=opener,
         )
@@ -382,5 +407,9 @@ def run_live_gemini(
         ok=all_ok,
         judge_score=mean_score,
         candidates=candidates,
+        candidate_scope_ids=scope_ids,
         failures=failures,
+        generation_model=generation_model,
+        judge_model=resolved_judge_model,
+        evidence_source=evidence_source,
     )

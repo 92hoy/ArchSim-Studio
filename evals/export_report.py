@@ -3,8 +3,10 @@
 Modes:
   - ``offline-mock``: Deterministic DSL/simulator/guardrail regression only.
     ``judgeScore`` is ``null``. This does NOT measure live LLM generation quality.
-  - ``live-gemini``: Calls Gemini REST API (requires ``GEMINI_API_KEY`` env var) to
-    generate and judge candidate architectures, then validates all outputs via ``shared/cli.ts``.
+  - ``live-gemini``: Calls production ``worker/prompts.ts`` + ``worker/gemini.ts`` +
+    ``withSelfCorrection`` via ``evals/generate_bridge.ts`` (using ``scripts/patterns.ts``
+    as fixed CI RAG evidence instead of Cloudflare Vectorize), then grades with the
+    separate judge model (``DEFAULT_JUDGE_MODEL``) and validates via ``shared/cli.ts``.
   - ``auto`` (default): Selects ``live-gemini`` iff ``GEMINI_API_KEY`` is set, else ``offline-mock``.
 
 Exit codes:
@@ -29,14 +31,13 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from evals.bridge import BridgeFn, call_bridge  # noqa: E402
+from evals.bridge import BridgeFn, call_bridge, load_bridge_meta  # noqa: E402
 from evals.deterministic import (  # noqa: E402
     DEFAULT_SCENARIOS_PATH,
-    EVAL_GATES,
     evaluate_deterministic,
     load_scenarios,
 )
-from evals.llm_judge import OpenerFn, run_live_gemini  # noqa: E402
+from evals.llm_judge import DEFAULT_JUDGE_MODEL, OpenerFn, run_live_gemini  # noqa: E402
 
 
 def verify_report_schema(
@@ -60,13 +61,19 @@ def build_eval_report(
     scenarios_path: Path | None = None,
     candidates: Mapping[str, Any] | None = None,
     api_key: str | None = None,
-    model: str | None = None,
+    judge_model: str | None = None,
     bridge_fn: BridgeFn | None = None,
+    generate_bridge_fn: BridgeFn | None = None,
+    meta_bridge_fn: BridgeFn | None = None,
     opener: OpenerFn | None = None,
     repo_root: Path | None = None,
 ) -> dict[str, Any]:
     """Run the ArchSim evaluation pipeline and return a verified EvalReportSchema dict."""
-    loaded_scenarios = list(scenarios) if scenarios is not None else load_scenarios(scenarios_path or DEFAULT_SCENARIOS_PATH)
+    loaded_scenarios = (
+        list(scenarios)
+        if scenarios is not None
+        else load_scenarios(scenarios_path or DEFAULT_SCENARIOS_PATH)
+    )
     effective_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
 
     if mode == "auto":
@@ -80,33 +87,37 @@ def build_eval_report(
         raise ValueError("GEMINI_API_KEY is required when --mode live-gemini is explicitly requested.")
 
     run_bridge: BridgeFn = bridge_fn or (lambda reqs: call_bridge(reqs, repo_root=repo_root))
+    bridge_meta = load_bridge_meta(meta_bridge_fn=meta_bridge_fn, repo_root=repo_root)
+    eval_gates = {k: float(v) for k, v in bridge_meta["evalGates"].items()}
 
     merged_candidates: dict[str, Any] | None = dict(candidates) if candidates is not None else None
+    candidate_scope_ids: list[str] | None = None
     live_failures: list[dict[str, str]] = []
     live_ok = True
     judge_score: float | None = None
 
     if resolved_mode == "live-gemini":
-        schema_resp = run_bridge([{"op": "json_schema"}])[0]
-        if not schema_resp.get("ok"):
-            raise RuntimeError(f"shared/cli.ts json_schema failed: {schema_resp}")
         live_result = run_live_gemini(
             loaded_scenarios,
             api_key=effective_key,
-            spec_json_schema=schema_resp["spec"],
             bridge_fn=run_bridge,
-            model=model,
+            generate_bridge_fn=generate_bridge_fn,
+            judge_model=judge_model,
             opener=opener,
+            repo_root=repo_root,
         )
         live_ok = live_result.ok
         judge_score = live_result.judge_score
         live_failures = live_result.failures
+        candidate_scope_ids = live_result.candidate_scope_ids
         if live_result.candidates is not None:
             merged_candidates = {**(merged_candidates or {}), **live_result.candidates}
 
     det_result = evaluate_deterministic(
         loaded_scenarios,
         candidates=merged_candidates,
+        candidate_scope_ids=candidate_scope_ids,
+        eval_gates=eval_gates,
         bridge_fn=run_bridge,
         repo_root=repo_root,
     )
@@ -136,24 +147,50 @@ def build_eval_report(
     return report
 
 
-def _format_summary(report: Mapping[str, Any]) -> str:
+def _format_summary(
+    report: Mapping[str, Any],
+    *,
+    bridge_meta: Mapping[str, Any],
+    judge_model: str | None = None,
+) -> str:
     m = report["metrics"]
+    gates = bridge_meta["evalGates"]
     mode = report["mode"]
-    mode_note = (
-        "Deterministic harness/guardrail regression only (NOT a live LLM quality measurement; judgeScore=null)."
-        if mode == "offline-mock"
-        else f"Live Gemini evaluation (judgeScore={report['judgeScore']})."
-    )
+    resolved_judge = judge_model or os.environ.get("GEMINI_JUDGE_MODEL") or DEFAULT_JUDGE_MODEL
+    if mode == "offline-mock":
+        mode_note = (
+            "Deterministic harness/guardrail regression only "
+            "(NOT a live LLM quality measurement; judgeScore=null)."
+        )
+        rag_note = None
+    else:
+        gen_model = bridge_meta.get("generationModel", "unknown")
+        pattern_count = bridge_meta.get("patternCount", 0)
+        mode_note = (
+            f"Live Gemini evaluation: generator={gen_model} (production worker/prompts.ts + "
+            f"withSelfCorrection), judge={resolved_judge} (separate model), "
+            f"judgeScore={report['judgeScore']}."
+        )
+        rag_note = (
+            f"CI RAG difference: uses fixed scripts/patterns.ts ({pattern_count} patterns) "
+            "as static evidence instead of live Cloudflare Vectorize retrieval."
+        )
     status = "PASSED" if report["passed"] else "FAILED"
     lines = [
         f"ArchSim Eval [{mode}] -> {status} ({report['total']} scenarios)",
-        f"  Note: {mode_note}",
-        f"  schemaValidity   : {m['schemaValidity']:.2%} (gate >= {EVAL_GATES['schemaValidity']:.0%})",
-        f"  diagnosisAccuracy: {m['diagnosisAccuracy']:.2%} (gate >= {EVAL_GATES['diagnosisAccuracy']:.0%})",
-        f"  hallucinationRate: {m['hallucinationRate']:.2%} (gate <= {EVAL_GATES['hallucinationRate']:.0%})",
-        f"  guardrailPassRate: {m['guardrailPassRate']:.2%} (gate >= {EVAL_GATES['guardrailPassRate']:.0%})",
-        f"  failures         : {len(report['failures'])}",
+        f"  Note             : {mode_note}",
     ]
+    if rag_note:
+        lines.append(f"  Evidence         : {rag_note}")
+    lines.extend(
+        [
+            f"  schemaValidity   : {m['schemaValidity']:.2%} (gate >= {gates['schemaValidity']:.0%})",
+            f"  diagnosisAccuracy: {m['diagnosisAccuracy']:.2%} (gate >= {gates['diagnosisAccuracy']:.0%})",
+            f"  hallucinationRate: {m['hallucinationRate']:.2%} (gate <= {gates['hallucinationRate']:.0%})",
+            f"  guardrailPassRate: {m['guardrailPassRate']:.2%} (gate >= {gates['guardrailPassRate']:.0%})",
+            f"  failures         : {len(report['failures'])}",
+        ]
+    )
     for item in report["failures"][:10]:
         lines.append(f"    - [{item['scenarioId']}] {item['reason']}")
     return "\n".join(lines)
@@ -182,32 +219,36 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Path to golden scenarios JSON (default: evals/golden_scenarios.json).",
     )
     parser.add_argument(
+        "--judge-model",
         "--model",
+        dest="judge_model",
         type=str,
         default=None,
-        help="Optional Gemini model override for live-gemini mode.",
+        help="Optional Gemini judge model override for live-gemini mode (generator always uses production worker/gemini.ts).",
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     try:
+        bridge_meta = load_bridge_meta()
         report = build_eval_report(
             mode=args.mode,
             scenarios_path=args.scenarios,
-            model=args.model,
+            judge_model=args.judge_model,
         )
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    summary = _format_summary(report, bridge_meta=bridge_meta, judge_model=args.judge_model)
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
-        print(_format_summary(report))
+        print(summary)
         print(f"  report           : {args.output}")
     else:
         sys.stdout.write(rendered)
-        print(_format_summary(report), file=sys.stderr)
+        print(summary, file=sys.stderr)
 
     return 0 if report["passed"] else 1
 
