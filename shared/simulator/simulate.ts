@@ -69,8 +69,10 @@ function buildDag(spec: ArchSpec) {
   return { out, order };
 }
 
-function runCore(spec: ArchSpec, workload: Workload, killed: ReadonlySet<string>) {
-  const { out, order } = buildDag(spec);
+type Dag = ReturnType<typeof buildDag>;
+
+/** DAG는 Kill과 무관하므로 SPOF 탐색에서 재사용한다(Workers CPU 절약). */
+function runCore(spec: ArchSpec, workload: Workload, killed: ReadonlySet<string>, { out, order }: Dag) {
   const node = new Map(spec.nodes.map((n) => [n.id, n]));
   const syncOut = (id: string) => out.get(id)!.filter((e) => e.mode === 'sync');
 
@@ -164,11 +166,11 @@ function runCore(spec: ArchSpec, workload: Workload, killed: ReadonlySet<string>
 
 type Core = ReturnType<typeof runCore>;
 
-function findSpofs(spec: ArchSpec, workload: Workload, killed: ReadonlySet<string>, base: Core): string[] {
+function findSpofs(spec: ArchSpec, workload: Workload, killed: ReadonlySet<string>, base: Core, dag: Dag): string[] {
   return spec.nodes
     .filter((n) => n.type !== 'client' && n.replicas === 1 && n.tier !== 'managed' && !killed.has(n.id))
     .filter((n) => {
-      const after = runCore(spec, workload, new Set([...killed, n.id]));
+      const after = runCore(spec, workload, new Set([...killed, n.id]), dag);
       if (base.syncAlive && !after.syncAlive) return true;
       // 라우터가 일부 경로를 잃는 경우와 캐시 스탬피드로 새 포화가 생기는 경우
       if (after.availability < base.availability - 0.05) return true;
@@ -191,8 +193,9 @@ function monthlyCost(spec: ArchSpec, workload: Workload) {
 export function simulate(spec: ArchSpec, workload: Workload, options: SimOptions = {}): SimResult {
   const clientIds = new Set(spec.nodes.filter((n) => n.type === 'client').map((n) => n.id));
   const killed = new Set((options.killed ?? []).filter((id) => !clientIds.has(id)));
-  const core = runCore(spec, workload, killed);
-  const spofIds = findSpofs(spec, workload, killed, core);
+  const dag = buildDag(spec);
+  const core = runCore(spec, workload, killed, dag);
+  const spofIds = findSpofs(spec, workload, killed, core, dag);
   const nodes = spec.nodes.map(
     (n): NodeMetrics => ({
       id: n.id,

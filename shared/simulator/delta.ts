@@ -46,7 +46,7 @@ export function buildDeltaReport(beforeResult: SimResult, afterResult: SimResult
   };
   const regressions: DeltaReport['regressions'] = [];
   if (delta.availability < -EPSILON) regressions.push({ code: 'AVAILABILITY_DROP', message: `가용성 ${(before.availability * 100).toFixed(3)}% → ${(after.availability * 100).toFixed(3)}%` });
-  if (after.p95Ms >= before.p95Ms * (1 + P95_REGRESSION_RATIO) && delta.p95Ms > EPSILON) regressions.push({ code: 'P95_REGRESSION', message: `p95 ${before.p95Ms.toFixed(1)}ms → ${after.p95Ms.toFixed(1)}ms` });
+  if (after.p95Ms >= before.p95Ms * (1 + P95_REGRESSION_RATIO) - EPSILON && delta.p95Ms > EPSILON) regressions.push({ code: 'P95_REGRESSION', message: `p95 ${before.p95Ms.toFixed(1)}ms → ${after.p95Ms.toFixed(1)}ms` });
   if (delta.spofCount > 0) regressions.push({ code: 'SPOF_INCREASE', message: `SPOF ${before.spofCount} → ${after.spofCount}` });
   const improved = delta.availability > EPSILON || delta.p95Ms < -EPSILON || delta.spofCount < 0 || delta.maxUtilization < -EPSILON || delta.monthlyUsd < -EPSILON;
   return { before, after, delta, regressions, verdict: regressions.length ? 'regressed' : improved ? 'improved' : 'neutral' };

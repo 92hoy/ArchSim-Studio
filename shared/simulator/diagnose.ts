@@ -1,12 +1,11 @@
 import type { Diagnosis } from '../api/contracts';
 import type { ArchSpec, Workload } from '../dsl/schema';
-import { type SimOptions, simulate } from './simulate';
+import { type SimOptions, type SimResult, simulate } from './simulate';
 
 export const HIGH_LATENCY_P95_MS = 500;
 
-/** 결정론적 진단. Harness·Eval·UI가 공유한다. */
-export function diagnose(spec: ArchSpec, workload: Workload, options: SimOptions = {}): Diagnosis[] {
-  const r = simulate(spec, workload, options);
+/** 결정론적 진단. Harness·Eval·UI가 공유한다. 같은 입력의 `simulate` 결과가 있으면 `r`로 넘겨 재계산을 피한다. */
+export function diagnose(spec: ArchSpec, workload: Workload, options: SimOptions = {}, r: SimResult = simulate(spec, workload, options)): Diagnosis[] {
   const out: Diagnosis[] = [];
   const add = (code: Diagnosis['code'], nodeIds: string[], message: string) => out.push({ code, nodeIds, message });
 

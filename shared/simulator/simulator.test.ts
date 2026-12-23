@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { handle } from '../cli';
 import { type ArchPatch, type ArchSpec, PRESET_IDS, PRESETS, type Workload } from '../dsl';
-import { diagnose, mm1Latency, nodeCapacity, peakTps, scalingEfficiency, simulate, verifyPatch } from './index';
+import { buildDeltaReport, diagnose, mm1Latency, nodeCapacity, peakTps, scalingEfficiency, simulate, verifyPatch } from './index';
 
 const { spec, workload } = PRESETS['commerce-500k'];
 const run = (killed: string[] = [], w: Workload = workload, s: ArchSpec = spec) => simulate(s, w, { killed });
@@ -93,6 +93,14 @@ describe('DeltaReport', () => {
   it('축소는 회귀 가드에 걸린다', () => {
     const r = verifyPatch(spec, patch({ op: 'update_node', nodeId: 'order-api', changes: { tier: 'small', replicas: 1 } }), workload);
     expect(r.ok && r.report.regressions.map((x) => x.code)).toEqual(['AVAILABILITY_DROP', 'P95_REGRESSION', 'SPOF_INCREASE']);
+  });
+});
+
+describe('회귀 경계', () => {
+  it.each([100, 110, 70, 76.1])('p95가 정확히 10%% 나빠지면 회귀 (%s)', (p95Ms) => {
+    const before = { ...run(), p95Ms };
+    expect(buildDeltaReport(before, { ...before, p95Ms: (p95Ms * 11) / 10 }).regressions.map((x) => x.code)).toEqual(['P95_REGRESSION']);
+    expect(buildDeltaReport(before, { ...before, p95Ms: p95Ms * 1.09 }).regressions).toEqual([]);
   });
 });
 
