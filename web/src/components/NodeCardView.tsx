@@ -36,7 +36,7 @@ export function nodeSummary(node: ArchNode, m: NodeMetrics): string {
  * 부품 카드의 겉모습. 상호작용과 React Flow는 바깥에서 붙인다.
  * size는 확대 배율에 따라 고른다: sm(13px 이름), md(20px), lg(32px).
  */
-export function NodeCardView({ node, metrics, size = 'sm', selected = false, flash = false, delayMs = 0 }: { node: ArchNode; metrics: NodeMetrics; size?: CardSize; selected?: boolean; flash?: boolean; delayMs?: number }) {
+export function NodeCardView({ node, metrics, size = 'sm', selected = false, flash = false, delayMs = 0, nameTestId }: { node: ArchNode; metrics: NodeMetrics; size?: CardSize; selected?: boolean; flash?: boolean; delayMs?: number; nameTestId?: string }) {
   const status = nodeStatus(metrics);
   const value = nodeValueLabel(node, metrics);
   const dead = status === 'off' || status === 'down';
@@ -52,7 +52,7 @@ export function NodeCardView({ node, metrics, size = 'sm', selected = false, fla
             <NodeTypeIcon type={node.type} className="h-4 w-4" />
           </span>
         )}
-        <span className="node-name" title={node.label}>
+        <span className="node-name" title={node.label} data-testid={nameTestId}>
           {node.label}
         </span>
         {size !== 'lg' && <span className="node-led" />}
