@@ -38,7 +38,6 @@
 .question:hover { background: var(--color-btn-hover); }
 .question[aria-pressed="true"] { background: color-mix(in srgb, var(--color-line-strong) 45%, var(--color-btn)); }
 /* 고르거나 올려서 줄이 밝아져도 결과 글자의 대비가 떨어지지 않게 바탕을 고정한다 */
-.question .badge { background: color-mix(in srgb, currentColor 15%, var(--color-panel)); }
 .question-row .question { flex: none; border: 1px solid var(--color-line); padding: 0 12px; white-space: nowrap; }
 .question-row .question[aria-pressed="true"] { border-color: var(--color-line-strong); }
 
