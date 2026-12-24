@@ -65,11 +65,11 @@ export function MetricSheet({ metric, spec, result, onClose, onSelectNode }: Met
           const body = (
             <>
               <span className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="truncate text-slate-100">{r.label}</span>
-                <span className="shrink-0 font-bold tabular-nums text-slate-50">{r.value}</span>
+                <span className="truncate text-fg">{r.label}</span>
+                <span className="shrink-0 font-bold tabular-nums text-fg">{r.value}</span>
               </span>
-              <span className="mt-1.5 block h-1.5 rounded-full bg-page">
-                <span className="block h-full rounded-full bg-sky-400" style={{ width: `${Math.min(100, r.share * 100)}%` }} />
+              <span className="mt-1.5 block h-1.5 rounded-full bg-bg">
+                <span className="block h-full rounded-full bg-lane-svc" style={{ width: `${Math.min(100, r.share * 100)}%` }} />
               </span>
             </>
           );
@@ -82,7 +82,7 @@ export function MetricSheet({ metric, spec, result, onClose, onSelectNode }: Met
                     onClose();
                     onSelectNode(r.nodeId!);
                   }}
-                  className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-raised"
+                  className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-btn-hover"
                 >
                   {body}
                 </button>
@@ -93,9 +93,9 @@ export function MetricSheet({ metric, spec, result, onClose, onSelectNode }: Met
           );
         })}
       </ul>
-      <p className="mt-4 border-t border-slate-800 pt-3 text-xs text-slate-300">
+      <p className="mt-4 border-t border-line pt-3 text-xs text-mute">
         {formula}{' '}
-        <a href={sourceUrl('docs/specs/simulator-math.md')} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-300 underline underline-offset-2">
+        <a href={sourceUrl('docs/specs/simulator-math.md')} target="_blank" rel="noopener noreferrer" className="font-semibold text-fg underline underline-offset-2">
           계산식 전체 보기
         </a>
       </p>
