@@ -65,7 +65,7 @@ export function describeApiError(err: unknown): {
       case 'INSUFFICIENT_EVIDENCE':
         return {
           title: '검증된 근거가 부족해 안전하게 멈췄어요 (422)',
-          detail: `${err.message} 추측으로 변경하지 않고 기존 아키텍처를 그대로 보호했습니다.`,
+          detail: `${err.message} 사용자 수와 "읽기가 많다", "주문을 큐로 처리한다" 같은 특징을 함께 적으면 찾기 쉬워집니다. 지금 설계도는 그대로입니다.`,
           status: err.status,
           code: err.code,
           issues: err.issues,

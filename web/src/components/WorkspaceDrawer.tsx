@@ -1,157 +1,49 @@
 import type { ReactNode } from 'react';
-import { Sparkles, Wrench, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import { useSheetDrag } from '../lib/useSheetDrag';
 import type { ViewportMode } from '../lib/useViewport';
 
 export type DrawerTab = 'inspector' | 'harness';
 
-interface WorkspaceDrawerProps {
-  open: boolean;
-  viewportMode: ViewportMode;
-  activeTab: DrawerTab;
-  onChangeTab: (tab: DrawerTab) => void;
-  onClose: () => void;
-  children: ReactNode;
-}
-
-export function WorkspaceDrawer({
-  open,
-  viewportMode,
-  activeTab,
-  onChangeTab,
-  onClose,
-  children,
-}: WorkspaceDrawerProps) {
-  const { containerRef, closeButtonRef } = useDialogA11y(open, onClose, viewportMode !== 'desktop');
+/** 1024px 미만에서 부품 설정과 AI 승인을 여는 창. PC에서는 오른쪽 패널이 대신한다. */
+export function WorkspaceDrawer({ open, viewportMode, activeTab, onClose, children }: { open: boolean; viewportMode: Exclude<ViewportMode, 'desktop'>; activeTab: DrawerTab; onClose: () => void; children: ReactNode }) {
+  const { containerRef, closeButtonRef } = useDialogA11y(open, onClose, true);
   const { sheetStyle, handleProps } = useSheetDrag(onClose);
-
   if (!open) return null;
 
-  const isDesktop = viewportMode === 'desktop';
-  const isTablet = viewportMode === 'tablet';
-  const isMobile = viewportMode === 'mobile';
-
-  const headerBar = (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-chrome px-2.5 py-2">
-      <div role="tablist" aria-label="드로어 패널 전환" className="grid flex-1 grid-cols-2 gap-1">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'inspector'}
-          data-testid="drawer-tab-inspector"
-          onClick={() => onChangeTab('inspector')}
-          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold ${
-            activeTab === 'inspector'
-              ? 'bg-paper text-ink'
-              : 'text-slate-300 hover:bg-raised'
-          }`}
-        >
-          <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>부품</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'harness'}
-          data-testid="drawer-tab-harness"
-          onClick={() => onChangeTab('harness')}
-          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold ${
-            activeTab === 'harness'
-              ? 'bg-paper text-ink'
-              : 'text-slate-300 hover:bg-raised'
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>AI 자동 개선</span>
-        </button>
-      </div>
-
-      <button
-        ref={closeButtonRef}
-        type="button"
-        data-testid="drawer-close-btn"
-        onClick={onClose}
-        aria-label="패널 닫기"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
-      >
-        <X className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
-  );
-
-  // Desktop (>= 1024px): Docked right drawer beside canvas
-  if (isDesktop) {
-    return (
-      <aside
+  const tablet = viewportMode === 'tablet';
+  const title = activeTab === 'inspector' ? '부품 설정' : 'AI 자동 개선';
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      data-testid={tablet ? 'workspace-drawer' : 'workspace-bottom-sheet'}
+      data-drawer-mode={tablet ? 'slide-over' : 'bottom-sheet'}
+      className={`fixed inset-0 z-40 flex bg-bg/70 ${tablet ? 'justify-end' : 'flex-col justify-end'}`}
+      onClick={onClose}
+    >
+      <div
         ref={containerRef}
         tabIndex={-1}
-        role="complementary"
-        aria-label={activeTab === 'inspector' ? '노드 인스펙터 드로어' : 'AI 자동 개선 드로어'}
-        data-testid="workspace-drawer"
-        data-drawer-mode="docked"
-        className="flex h-full min-h-0 w-[364px] xl:w-[392px] shrink-0 flex-col border-l border-slate-800/90 bg-chrome outline-none"
+        onClick={(e) => e.stopPropagation()}
+        style={tablet ? undefined : sheetStyle}
+        className={`flex min-h-0 flex-col overflow-hidden border-line-strong bg-panel shadow-2xl outline-none safe-pb ${tablet ? 'fly-enter h-full w-[384px] max-w-[88vw] border-l' : 'sheet-enter max-h-[85dvh] w-full rounded-t-[14px] border-t'}`}
       >
-        {headerBar}
-        <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
-      </aside>
-    );
-  }
-
-  // Tablet (768~1023px): Slide-over right drawer overlay (preserves canvas size)
-  if (isTablet) {
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={activeTab === 'inspector' ? '노드 인스펙터' : 'AI 자동 개선'}
-        data-testid="workspace-drawer"
-        data-drawer-mode="slide-over"
-        className="fixed inset-0 z-40 flex justify-end bg-page/60"
-        onClick={onClose}
-      >
-        <div
-          ref={containerRef}
-          tabIndex={-1}
-          onClick={(e) => e.stopPropagation()}
-          className="flex h-full min-h-0 w-[384px] max-w-[88vw] flex-col border-l border-slate-700/80 bg-chrome shadow-2xl outline-none"
-        >
-          {headerBar}
-          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
-        </div>
-      </div>
-    );
-  }
-
-  // Mobile (< 768px): Bottom Sheet overlay (canvas size stays 100% unchanged!)
-  if (isMobile) {
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={activeTab === 'inspector' ? '노드 인스펙터 바텀 시트' : 'AI 자동 개선 바텀 시트'}
-        data-testid="workspace-bottom-sheet"
-        data-drawer-mode="bottom-sheet"
-        className="fixed inset-0 z-40 flex flex-col justify-end bg-page/70"
-        onClick={onClose}
-      >
-        <div
-          ref={containerRef}
-          tabIndex={-1}
-          onClick={(e) => e.stopPropagation()}
-          style={sheetStyle}
-          className="sheet-enter flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-slate-700/80 bg-chrome shadow-2xl safe-pb outline-none"
-        >
-          <div className="flex shrink-0 cursor-grab justify-center pb-1.5 pt-2.5" {...handleProps}>
-            <span className="h-1.5 w-11 rounded-full bg-slate-600" aria-hidden="true" />
+        {!tablet && (
+          <div className="flex shrink-0 cursor-grab justify-center pb-1 pt-2.5" {...handleProps}>
+            <span className="h-1.5 w-11 rounded-full bg-line-strong" aria-hidden="true" />
           </div>
-          {headerBar}
-          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+        )}
+        <div className="flex shrink-0 items-center justify-between border-b border-line py-1 pl-4 pr-2">
+          <h2 className="text-[15px] font-bold text-fg">{title}</h2>
+          <button ref={closeButtonRef} type="button" data-testid="drawer-close-btn" onClick={onClose} aria-label={`${title} 닫기`} className="grid h-11 w-11 place-items-center rounded-btn text-mute hover:bg-btn-hover hover:text-fg">
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>
-    );
-  }
-
-  return null;
+    </div>
+  );
 }

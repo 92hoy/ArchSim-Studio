@@ -59,6 +59,11 @@ export function formatUsd(usd: number): string {
   return `$${usd.toFixed(1)}`;
 }
 
+/** 지표 칸에 크게 보이는 짧은 표기. 정확한 값은 상세 화면과 스크린 리더에 준다. */
+export const formatMsShort = (ms: number) => (ms >= 9_999 ? '한계 초과' : ms >= 1_000 ? `${(ms / 1_000).toFixed(1)}초` : `${Math.round(ms)}ms`);
+export const formatAvailabilityShort = (ratio: number) => `${(Math.floor(ratio * 10_000 + 1e-6) / 100).toFixed(2)}%`;
+export const formatUsdShort = (usd: number) => (usd >= 1_000_000 ? `$${(usd / 1_000_000).toFixed(1)}M` : `$${Math.round(usd).toLocaleString('en-US')}`);
+
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
