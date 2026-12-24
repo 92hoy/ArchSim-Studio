@@ -272,6 +272,10 @@ describe('/api/harness (D1)', () => {
     const { env } = setup(GOOD_PATCH);
     expect(await (await call({ ...env, ...override }, '/api/harness/start', { spec, workload })).json()).toMatchObject({ run: { state: 'FAILED_SAFE', patch: null }, approvalToken: null });
   });
+  it('Gemini 429면 한도 초과를 이유로 남긴다', async () => {
+    const { run } = await setup(429).start();
+    expect(run).toMatchObject({ state: 'FAILED_SAFE', failureReason: expect.stringContaining('무료 사용 한도') });
+  });
 });
 
 describe('/api/snapshots', () => {

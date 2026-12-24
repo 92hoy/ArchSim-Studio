@@ -3,7 +3,7 @@ import { applyPatch, type ArchPatch, ArchPatchSchema, type ValidationIssue, with
 import { buildDeltaReport, type DeltaReport, diagnose, type SimResult, simulate } from '@shared/simulator';
 import { evidenceQuery, selectEvidence } from './evidence';
 import { zodIssues } from './issues';
-import { type HarnessDeps, HarnessError, type HarnessInput, type PreviousFailure } from './types';
+import { type HarnessDeps, HarnessError, type HarnessInput, type PreviousFailure, QuotaExceededError } from './types';
 
 export const TRANSITIONS: Record<HarnessState, readonly HarnessState[]> = {
   DIAGNOSING: ['ANALYZING_RAG', 'VERIFIED'],
@@ -39,6 +39,8 @@ const failSafe = async (deps: HarnessDeps, run: HarnessRun, reason: string): Pro
   approvalToken: null,
 });
 
+const failureText = (error: unknown, fallback: string) => (error instanceof QuotaExceededError ? 'AI 무료 사용 한도를 초과했습니다. 나중에 다시 시도해 주세요.' : fallback);
+
 /** 진단부터 승인 대기까지 진행한다. */
 export async function startHarness(deps: HarnessDeps, input: HarnessInput): Promise<HarnessActionResponse> {
   const at = deps.now();
@@ -73,8 +75,8 @@ export async function startHarness(deps: HarnessDeps, input: HarnessInput): Prom
   let sources: HarnessRun['sources'];
   try {
     sources = selectEvidence(await deps.retrieve(evidenceQuery(diagnoses)));
-  } catch {
-    return failSafe(deps, run, '근거 검색에 실패해 패치를 제안하지 않습니다');
+  } catch (error) {
+    return failSafe(deps, run, failureText(error, '근거 검색에 실패해 패치를 제안하지 않습니다'));
   }
   if (!sources.length) return failSafe(deps, run, '신뢰할 수 있는 근거가 없어 패치를 제안하지 않습니다');
   return propose(deps, run, baseline, `근거 ${sources.length}건 확보`, { sources }, null);
@@ -89,8 +91,8 @@ async function propose(deps: HarnessDeps, previous: HarnessRun, baseline: SimRes
       (issues) => deps.proposePatch({ spec, workload, killed, diagnoses, sources, issues, previousFailure }),
       (raw) => evaluatePatch(run, baseline, raw),
     );
-  } catch {
-    return failSafe(deps, run, '패치 생성기를 사용할 수 없습니다');
+  } catch (error) {
+    return failSafe(deps, run, failureText(error, '패치 생성기를 사용할 수 없습니다'));
   }
   if (!result.ok) return failSafe(deps, run, `유효한 패치를 만들지 못했습니다(교정 ${result.corrections}회)`);
 

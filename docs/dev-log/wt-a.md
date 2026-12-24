@@ -54,3 +54,6 @@
 - 남은 한계: Workers 런타임의 CPU 시간은 측정하지 않았다. 중복 계산은 없앴지만 40노드 요청이 10ms 안에 끝나는지는 배포 후 확인이 필요하다.
 - 남은 한계: 승인 소비 뒤 재시뮬레이션 중에 Worker가 중단되면 실행이 `APPLYING_AND_RESIMULATING`에 남는다. 이제 상태와 로그는 일치한다.
 - 코디네이터 요청: `/api/eval` 업로드(F-07)는 `Content-Type: application/json`이 필요하다. 정적 자산은 Worker를 거치지 않아 보안 헤더가 붙지 않으므로 `web/public/_headers`가 필요하다(WT-B).
+
+## 한도 초과 안내 (2026-12-24)
+- AI 자동 개선 중 Gemini 429가 나면 `패치 생성기를 사용할 수 없습니다` 대신 무료 한도 초과라고 알리고 나중에 다시 시도하라고 안내한다. 하네스는 Gemini를 모르므로 Worker가 `QuotaExceededError`로 바꿔 던진다. 다른 오류의 문구와 안전 중단 동작은 그대로다.
