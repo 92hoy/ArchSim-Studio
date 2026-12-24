@@ -42,6 +42,11 @@ export interface HarnessDeps {
   now(): string;
 }
 
+/** 검색이나 패치 생성이 LLM 무료 한도에 걸렸을 때 의존성이 던진다. 다른 오류와 달리 기다리면 풀린다고 안내한다. */
+export class QuotaExceededError extends Error {
+  override name = 'QuotaExceededError';
+}
+
 export class HarnessError extends Error {
   constructor(
     readonly code: 'NOT_FOUND' | 'CONFLICT' | 'UNAUTHORIZED',

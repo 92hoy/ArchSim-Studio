@@ -2,7 +2,7 @@ import { type HarnessRun, HarnessRunSchema, type RagSource } from '@shared/api/c
 import { PRESETS } from '@shared/dsl';
 import { describe, expect, it, vi } from 'vitest';
 import { BAD_PATCH, BROKEN_PATCH, GOOD_PATCH } from '../worker/testing/fakes';
-import { evidenceQuery, type HarnessDeps, type HarnessStore, resolveApproval, startHarness } from './index';
+import { evidenceQuery, type HarnessDeps, type HarnessStore, QuotaExceededError, resolveApproval, startHarness } from './index';
 
 const commerce = () => structuredClone({ spec: PRESETS['commerce-500k'].spec, workload: PRESETS['commerce-500k'].workload, killed: [] as string[] });
 const source = (score: number): RagSource => ({ id: 'p', title: '이중화', score, snippet: 's' });
@@ -65,6 +65,14 @@ describe('startHarness', () => {
     a.deps.retrieve = async () => Promise.reject(new Error('down'));
     expect((await startHarness(a.deps, commerce())).run).toMatchObject({ state: 'FAILED_SAFE', failureReason: expect.stringContaining('근거') });
     expect((await startHarness(setup([]).deps, commerce())).run).toMatchObject({ state: 'FAILED_SAFE', failureReason: expect.stringContaining('생성기') });
+  });
+  it('무료 한도 초과는 나중에 다시 시도하라고 알린다', async () => {
+    const quota = async () => Promise.reject(new QuotaExceededError('429'));
+    for (const broken of ['retrieve', 'proposePatch'] as const) {
+      const { deps } = setup([GOOD_PATCH]);
+      deps[broken] = quota;
+      expect((await startHarness(deps, commerce())).run).toMatchObject({ state: 'FAILED_SAFE', failureReason: expect.stringMatching(/무료 사용 한도.*다시 시도/) });
+    }
   });
   it('검증 이슈로 교정하고, 2회 교정 후에는 실패로 닫는다', async () => {
     const fixed = setup([BROKEN_PATCH, GOOD_PATCH]);

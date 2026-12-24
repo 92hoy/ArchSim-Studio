@@ -1,6 +1,6 @@
 import { HarnessApproveRequestSchema, HarnessStartRequestSchema } from '@shared/api/contracts';
 import { type Context, Hono } from 'hono';
-import { type HarnessDeps, HarnessError, resolveApproval, startHarness } from '../../harness';
+import { type HarnessDeps, HarnessError, QuotaExceededError, resolveApproval, startHarness } from '../../harness';
 import { randomToken, sha256Hex } from '../crypto';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
@@ -10,14 +10,23 @@ import { rateLimit, readBody, requireDb, requireSpec } from '../http';
 import { generatePatch } from '../prompts';
 import { retrieveEvidence } from '../rag';
 
+/** 하네스는 Gemini를 모르므로 한도 초과만 하네스의 오류로 바꿔 던진다. */
+async function withQuota<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    throw error instanceof GeminiError && error.kind === 'RATE_LIMITED' ? new QuotaExceededError(error.message) : error;
+  }
+}
+
 function createDeps(c: Context<AppEnv>): HarnessDeps {
   const { env } = c;
   return {
     store: createHarnessStore(requireDb(c)),
-    retrieve: (query) => retrieveEvidence(env, query),
+    retrieve: (query) => withQuota(retrieveEvidence(env, query)),
     async proposePatch(request) {
       if (!env.GEMINI_API_KEY) throw new GeminiError('UNAVAILABLE', 'LLM이 설정되지 않았습니다');
-      return generatePatch(env.GEMINI_API_KEY, request);
+      return withQuota(generatePatch(env.GEMINI_API_KEY, request));
     },
     randomToken,
     hashToken: sha256Hex,
