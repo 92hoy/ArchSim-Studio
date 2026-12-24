@@ -8,10 +8,10 @@
 <meta name="claude:search" content="ArchSim Studio의 대문과 스튜디오 화면 시안. 검은 바탕에 진입, 처리, 캐시와 큐, 작업, 데이터 칸으로 나눈 설계도에서 질문과 부품을 눌러 과부하와 장애를 확인하는 시스템 설계 시뮬레이터 화면이다. 동기 요청은 갔다가 돌아오고 비동기는 한 방향으로 흐른다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <style>
-:root{color-scheme:dark;--bg:#0a0a0b;--panel:#111113;--ink:#ededef;--mute:#9b9ba3;--mute2:#5c5c64;--bl:#29292e;--blh:#45454d;--track:#29292e;--knob:#ededef;--field:#0a0a0b;
---wire:#4b4b54;--main:#c9c9d1;--go:#fff;--bk:#7d7d88;--async:#9184e6;--ok:#4fae84;--okt:#6cc79d;--warn:#cf9a3a;--warnt:#dfb15a;--bad:#e2504a;--badt:#ff7d76;
---in:#9b9ba3;--svc:#6da5ec;--store:#50b3a2;--asy:#a297ee;
---r:6px;--bf:#18181b;--bh:#212125;--bs:none;--pf:#ededef;--ph:#fff;--pl:#ededef;--pt:#0a0a0b;--ps:none;--sh:none;}
+:root{color-scheme:dark;--bg:#0b0c0f;--panel:#15171b;--card:#1b1e24;--rail:#101216;--krr:#eda765;--ink:#f0f1f3;--mute:#a5abb6;--mute2:#5c5c64;--bl:#30343c;--blh:#565c68;--track:#30343c;--knob:#ededef;--field:#0b0c0f;
+--wire:#5d6470;--main:#c9c9d1;--go:#fff;--bk:#7d7d88;--async:#9184e6;--ok:#4fae84;--okt:#6cc79d;--warn:#cf9a3a;--warnt:#dfb15a;--bad:#e2504a;--badt:#ff7d76;
+--in:#a9b7cc;--svc:#6fb0ff;--store:#4cc4b0;--asy:#b0a3ff;
+--r:6px;--bf:#22262d;--bh:#2c313a;--bs:none;--pf:#ededef;--ph:#fff;--pl:#ededef;--pt:#0a0a0b;--ps:none;--sh:none;}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
 button,input,a{font:inherit;color:inherit}button{cursor:pointer}p,h1,h2,dl,dd,ol{margin:0;padding:0}
@@ -113,47 +113,156 @@ aside section{padding:16px;border-bottom:1px solid var(--bl)}aside h3{margin:0 0
 #home .hero{grid-template-columns:minmax(0,1fr)}#home .txt{padding:28px 16px 20px;border:0}#home .go .b{flex:1}#home ol{grid-template-columns:minmax(0,1fr)}#home li{padding:18px 16px;border:0;border-top:1px solid var(--bl)}#home li:first-child{border:0}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.e .go{stroke-dashoffset:-12}.e .bk{stroke-dashoffset:calc(var(--n) + 36px)}}
+
+/* 대비: 칸, 카드, 패널이 서로 다른 면으로 보인다 */
+.lane{background:color-mix(in srgb,var(--c) 4%,var(--bg))}.lane:nth-of-type(even){background:color-mix(in srgb,var(--c) 7%,var(--bg))}
+.lane h2{font-size:14px!important;font-weight:650!important}
+.n{background:var(--card)!important;border-color:color-mix(in srgb,var(--c) 38%,var(--bl))!important;box-shadow:0 1px 0 #ffffff0a inset,0 6px 16px #0007}
+.n .ic{background:var(--c)!important;color:#0b0c0f!important}.n .m i{background:#343943}.n .sub{color:#b4bac4}
+.n .h{margin:-10px -11px 0;padding:8px 11px 6px;background:color-mix(in srgb,var(--c) 13%,var(--card));border-radius:5px 5px 0 0}
+.n:hover{border-color:var(--c)!important}.n.sel{border-color:#fff!important;box-shadow:0 0 0 2px #fff,0 6px 16px #0007}
+.n.hot,.n.down{border-color:var(--bad)!important;background:#2a191b!important}.n.hot .h,.n.down .h{background:#3b1d1f}
+.n.warm{border-color:var(--warn)!important}.n.off{background:#121418!important;box-shadow:none;border-color:var(--mute2)!important}.n.off .h{background:none}.n.off .ic{background:var(--mute2)!important}
+.tb .n .h{margin:-8px -8px 0;padding:6px 8px 4px}
+/* 스튜디오 뼈대 */
+#studio{grid-template:56px minmax(0,1fr) 52px/76px minmax(0,1fr) 340px}
+#studio header{background:var(--rail);gap:10px}#studio .search{width:auto;flex:1;max-width:440px;height:38px}#studio .canvas{grid-column:2;grid-row:2}#studio footer{grid-column:2;grid-row:3;background:var(--rail);padding:0 8px 0 16px;gap:12px;justify-content:space-between}#studio aside{grid-column:3}
+.rail{grid-column:1;grid-row:2/4;display:flex;flex-direction:column;gap:2px;padding:8px 6px;background:var(--rail);border-right:1px solid var(--bl);overflow:auto;scrollbar-width:none}
+.rail button,.rail a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:54px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:11.5px;font-weight:550;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.rail svg.i{width:19px;height:19px}.rail button:hover,.rail a:hover{background:var(--bh);color:var(--ink)}.rail button[aria-expanded=true]{background:var(--ink);color:#0b0c0f}
+.rail .sp{min-height:4px}.rail .kr{color:var(--krr)}.rail .kr:hover{color:#ffc58d}
+.b.kr{border-color:color-mix(in srgb,var(--krr) 55%,var(--bl));background:color-mix(in srgb,var(--krr) 13%,var(--panel));color:#ffc58d}.b.kr:hover{background:color-mix(in srgb,var(--krr) 22%,var(--panel));border-color:var(--krr)}
+.krr{color:var(--krr)!important;font-weight:600}
+.tools{display:flex;gap:4px;align-items:center}.tools .b{min-height:36px}.tools .b.sq{width:36px;background:none;border-color:transparent}.tools .b.sq:hover{background:var(--bh)}.tools .b:disabled{opacity:.35;cursor:default}.tools i{width:1px;height:20px;background:var(--bl);margin:0 4px}
+kbd{padding:1px 6px;border:1px solid var(--bl);border-radius:4px;font:600 11px/1.5 inherit;color:var(--mute)}
+/* 펼침 메뉴 */
+#fly{position:absolute;z-index:20;left:84px;top:64px;width:320px;max-height:calc(100% - 80px);overflow:auto;border:1px solid var(--blh);border-radius:10px;background:#1b1e24;box-shadow:0 20px 50px #000c;animation:fly .14s ease-out}
+@keyframes fly{from{opacity:0;transform:translateX(-6px)}}
+#fly>div:first-child{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 6px 16px}#fly h2{font-size:15px;font-weight:650}
+#fly .x0{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:6px;background:none;color:var(--mute)}#fly .x0:hover{background:var(--bh);color:var(--ink)}
+#fly ul{list-style:none;margin:0;padding:0 8px 10px}#fly li>*{display:grid;grid-template-columns:32px 1fr auto;gap:0 11px;align-items:center;width:100%;min-height:52px;padding:7px 8px;border:0;border-radius:7px;background:none;text-align:left;text-decoration:none}
+#fly li>*:hover{background:var(--bh)}#fly li .t{grid-row:span 2;display:grid;place-items:center;width:32px;height:32px;border-radius:7px;background:color-mix(in srgb,var(--c,#a5abb6) 22%,transparent);color:var(--c,#d5d9e0)}
+#fly li b{font-weight:600}#fly li small{grid-column:2;font-size:12.5px;color:var(--mute)}#fly li em{grid-column:3;grid-row:1/3;font-style:normal;font-size:12.5px;color:var(--okt);font-weight:600}
+#fly p{padding:0 16px 14px;font-size:13px;color:var(--mute);word-break:keep-all}#fly code{display:block;margin:0 16px 12px;padding:10px 12px;border:1px solid var(--bl);border-radius:7px;background:var(--bg);font-size:12.5px;overflow-wrap:anywhere}
+#fly .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px 12px 14px}#fly .grid button{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 10px;border:1px solid color-mix(in srgb,var(--c) 35%,var(--bl));border-radius:7px;background:color-mix(in srgb,var(--c) 9%,var(--card));font-weight:600}#fly .grid button:hover{border-color:var(--c)}#fly .grid span{display:grid;place-items:center;width:26px;height:26px;border-radius:5px;background:var(--c);color:#0b0c0f}
+#toast{position:fixed;z-index:40;left:50%;bottom:76px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:11px 16px;border-radius:8px;background:var(--ink);color:#0b0c0f;font-weight:600;word-break:keep-all;box-shadow:0 10px 30px #000a}
+/* 패널 */
+aside .res{background:color-mix(in srgb,var(--v,var(--mute2)) 11%,var(--panel));box-shadow:inset 0 3px 0 var(--v,var(--mute2))}
+aside .ks{display:grid!important;grid-template-columns:1fr 1fr;gap:6px!important}aside .ks div{display:block!important;padding:8px 11px 9px;border-radius:7px;background:#0b0c0f80;border:1px solid #ffffff12}aside .ks span{font-size:12px!important}aside .ks b{font-size:17px!important}aside .ks em{display:block;margin:0!important;font-size:12px!important;line-height:1.2}
+.q .rs{padding:2px 8px;border-radius:5px;background:color-mix(in srgb,currentColor 15%,transparent);font-size:12.5px!important}
+.q[aria-pressed=true]{background:#333945!important}
+.det .top{display:flex;gap:11px;align-items:center}.det .top .t{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:var(--c);color:#0b0c0f}
+.det .set{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.det .set label,.det .set div{font-size:12px;color:var(--mute)}
+.det select{display:block;width:100%;height:38px;margin-top:4px;padding:0 9px;border:1px solid var(--bl);border-radius:6px;background:var(--field);color:var(--ink);font:600 14px inherit;font-family:inherit}
+.det .step{display:grid;grid-template-columns:36px 1fr 36px;height:38px;margin-top:4px;border:1px solid var(--bl);border-radius:6px;background:var(--field);overflow:hidden;text-align:center;align-items:center;color:var(--ink);font-size:14px;font-weight:600}.det .step button{height:100%;border:0;background:var(--bf)}.det .step button:hover{background:var(--bh)}
+.det .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.det .b{min-height:40px}
+.det .kill{border-color:color-mix(in srgb,var(--bad) 55%,var(--bl));background:color-mix(in srgb,var(--bad) 14%,var(--panel));color:#ffb0aa}.det .kill:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
+.det .revive{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--panel));color:var(--okt)}
+#studio .fix{box-shadow:0 -10px 20px #0005}
+#home .txt{background:var(--panel)}
+@media(max-width:1180px){#studio{grid-template-columns:76px minmax(0,1fr) 316px}#studio footer .key{display:none}#studio footer{justify-content:flex-end}}
+@media(max-width:820px){
+#studio header{order:0;padding:0 12px}.rail{order:0;flex-direction:row;border:0;border-bottom:1px solid var(--bl);padding:6px 8px;flex:none}.rail>*{flex:none;min-width:64px}.rail .sp{display:none}
+#studio header .kr{display:none}
+#fly{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-height:75dvh;border-radius:14px 14px 0 0;animation:none}
+aside .ks{grid-template-columns:repeat(4,minmax(0,1fr))!important}aside .ks div{padding:7px 8px}aside .ks span{font-size:11px!important}aside .ks b{font-size:14px!important}aside .ks em{display:none}
+#studio footer .key{display:flex}#studio footer{flex-wrap:wrap;gap:10px;padding:10px 12px}
+#home ol{grid-template-columns:minmax(0,1fr)}#home li,#home li:first-child{padding:18px 16px}
+}
+@media(prefers-reduced-motion:reduce){#fly{animation:none}}
+
+/* 대문: 메뉴, 구역, 푸터 */
+#studio footer .key{gap:4px 12px;font-size:12px;letter-spacing:-.01em}#studio footer .key svg{width:28px}#studio footer .key span{gap:6px}
+@media(max-width:820px){.rail .kr{order:-1}}
+html{scroll-behavior:smooth}#home section{scroll-margin-top:60px}
+.nav{position:sticky;top:0;z-index:15;display:flex;align-items:center;gap:20px;height:60px;padding:0 24px 0 40px;background:var(--rail);border-bottom:1px solid var(--bl)}
+.nav nav{display:flex;gap:2px}.nav nav>*{display:flex;align-items:center;min-height:40px;padding:0 13px;border:0;border-radius:6px;background:none;color:#c9ced7;font-weight:550;text-decoration:none;white-space:nowrap}.nav nav>*:hover,.nav nav>.on{background:var(--bh);color:var(--ink)}.nav nav .kr{color:var(--krr)}.nav .mb{display:none}
+#home .hero{min-height:min(calc(100dvh - 60px),800px)}
+#home>section{padding:52px 40px 56px;border-bottom:1px solid var(--bl)}#home>section>h2,#mcp h2{margin-bottom:20px;font-size:24px;font-weight:680;letter-spacing:-.025em}
+#home>#do{background:var(--panel)}#home #do ol{grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;background:none}#home #do li{padding:0;border:0}
+.exs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.exs button{display:flex;flex-direction:column;gap:5px;padding:18px;border:1px solid var(--bl);border-radius:8px;background:var(--card);text-align:left;transition:border-color .15s,background .15s}.exs button:hover{border-color:var(--svc);background:var(--bh)}
+.exs b{font-size:17px;font-weight:650}.exs small{font-size:14px;color:var(--mute)}.exs .pt{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}.exs .pt i{display:grid;place-items:center;width:30px;height:30px;border-radius:6px;background:var(--c);color:#0b0c0f}.exs .go2{margin-top:8px;color:var(--svc);font-weight:600}
+#home>.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px;background:var(--panel)}#mcp h2{margin-bottom:8px!important}#mcp p{margin-bottom:18px;font-size:15px;line-height:1.6;color:var(--mute);word-break:keep-all}
+.cmd{display:flex;gap:8px;align-items:stretch}.cmd code{flex:1;padding:10px 12px;border:1px solid var(--bl);border-radius:6px;background:var(--bg);font-size:12.5px;overflow-wrap:anywhere}
+.foot{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:28px 32px;padding:44px 40px 32px;background:var(--rail)}.foot .fb p{margin-top:10px;max-width:34ch;color:var(--mute);word-break:keep-all}.foot h3{margin:0 0 6px;font-size:13px;font-weight:650}
+.foot nav>a,.foot nav>button{display:flex;align-items:center;min-height:36px;padding:0;border:0;background:none;color:var(--mute);text-decoration:none;text-align:left}.foot nav>*:hover:not(h3){color:var(--ink);text-decoration:underline;text-underline-offset:4px}.foot .fine{grid-column:1/-1;padding-top:20px;border-top:1px solid var(--bl);font-size:13px;color:var(--mute);word-break:keep-all}
+/* 스튜디오 기능 */
+#studio .canvas{overflow:auto}
+#fly.big{width:min(560px,calc(100% - 100px))}#fly .fi{display:block;width:calc(100% - 32px);height:42px;margin:0 16px 10px;padding:0 12px;border:1px solid var(--blh);border-radius:7px;background:var(--bg);font-size:16px;outline-offset:0}
+#fly dl{margin:0;padding:0 16px 14px}#fly dt{margin-top:12px;font-weight:650}#fly dd{color:#c3c8d1;word-break:keep-all}#fly pre{margin:0 16px 16px;padding:12px;border:1px solid var(--bl);border-radius:7px;background:var(--bg);font-size:12.5px;white-space:pre-wrap}
+#fly .empty{padding-top:4px}#fly li.rowx{display:flex}#fly li.rowx>button:first-child{flex:1}#fly li.rowx>.del{display:grid;place-items:center;grid-template-columns:none;width:40px;flex:none}
+#aip{position:absolute;inset:0;z-index:6;overflow:auto;background:var(--panel);border:0!important}#studio aside{position:relative}#aip:not([hidden])~*{visibility:hidden}
+#aip h2{font-size:19px;font-weight:680;letter-spacing:-.02em;word-break:keep-all}#aip .bk0{margin:0 0 14px -8px;border-color:transparent;background:none}#aip .stp{display:grid;gap:8px;margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid var(--bl);list-style:none}#aip .stp li{display:flex;align-items:center;gap:9px;color:var(--mute)}#aip .stp svg{color:var(--okt)}#aip .stp .cur{color:var(--ink);font-weight:600}#aip .stp .cur::before{content:"";width:8px;height:8px;margin:0 4px;border-radius:50%;background:var(--asy)}
+#aip .chg{margin:12px 0;padding:12px;border:1px solid var(--asy);border-radius:7px;background:color-mix(in srgb,var(--asy) 10%,var(--card));font-weight:600}#aip table{width:100%;border-collapse:collapse;margin:14px 0}#aip td,#aip th{padding:7px 0;border-bottom:1px solid var(--bl);text-align:right;font-weight:600}#aip th{font-size:12px;color:var(--mute);font-weight:500}#aip td:first-child,#aip th:first-child{text-align:left;color:var(--mute);font-weight:500}
+#aip blockquote{margin:0 0 18px;padding:12px;border-radius:7px;background:var(--bg);font-size:13px;color:#c3c8d1;word-break:keep-all}#aip blockquote b{display:block;color:var(--ink)}#aip .row{display:grid;grid-template-columns:1fr 2fr;gap:8px}#aip .b{min-height:44px}#aip .no{margin-top:14px;font-size:12.5px;color:var(--mute)}
+@media(max-width:1180px){.nav{padding:0 24px;gap:10px}.nav nav>*{padding:0 10px}#home>section,.foot{padding-left:24px;padding-right:24px}}
+@media(max-width:820px){.nav{padding:0 12px 0 16px;gap:8px}.nav .mb{display:inline-flex}.nav nav{display:none;position:absolute;left:0;right:0;top:59px;flex-direction:column;padding:8px;background:var(--rail);border-bottom:1px solid var(--blh);box-shadow:0 20px 40px #000a}.nav nav.open{display:flex}.nav nav>*{min-height:48px;font-size:16px}
+#home>section{padding:32px 16px}#home #do ol,.exs,#home>.two{grid-template-columns:minmax(0,1fr);gap:22px}.exs{gap:10px!important}#home #do li,#home #do li:first-child{padding:0;border:0}
+.foot{grid-template-columns:repeat(2,minmax(0,1fr));padding:32px 16px 28px}.foot .fb{grid-column:1/-1}.foot nav>a,.foot nav>button{min-height:42px}.cmd{flex-direction:column}
+#fly.big{width:auto}#aip{position:fixed;top:56px}#tools .dsk{display:none!important}#studio .canvas{overflow:hidden}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 <main id="home">
+  <header class="nav"><a class="brand" href="#home" data-i="layers">ArchSim Studio</a>
+    <nav id="menu" aria-label="대문 메뉴"><button data-to="do">하는 일</button><button data-to="ex">예시 설계도</button><button data-to="mcp">AI 도구 연결</button><a class="kr" href="https://krr-pulse.hoy9209.workers.dev/#/ai" target="_blank" rel="noopener">KRR Pulse</a><a href="https://github.com/92hoy/ArchSim-Studio" target="_blank" rel="noopener">GitHub</a></nav>
+    <span class="sp"></span><a class="b p" href="#studio">스튜디오 열기</a><button class="b sq mb" id="mb" aria-label="메뉴" aria-expanded="false" aria-controls="menu" data-i="menu"></button></header>
   <div class="hero">
     <div class="txt">
       <h1>ArchSim Studio</h1>
       <h2>서버를 꺼보기 전에, 설계도에서 먼저 꺼보세요.</h2>
       <p>말로 시스템 설계도를 그리고, 트래픽을 올리거나 서버를 꺼서 어디가 먼저 무너지는지와 월 비용을 확인하는 시뮬레이터입니다.</p>
-      <div class="go"><a class="b p" href="#studio">스튜디오 열기</a><a class="b" href="https://github.com/92hoy/ArchSim-Studio">GitHub에서 코드 보기</a></div>
+      <div class="go"><a class="b p" href="#studio">스튜디오 열기</a><button class="b" data-to="ex">예시로 시작하기</button></div>
       <div class="lab"><h3>만약에</h3><div class="qs" data-n="3"></div><p class="an" role="status"></p></div>
     </div>
     <div class="live"><div class="canvas"></div><div class="key"></div></div>
   </div>
-  <ol>
-    <li><b>그립니다</b><p>만들 서비스를 문장으로 쓰면 AI가 구조를 짭니다.</p></li>
-    <li><b>꺼봅니다</b><p>응답 속도, 가용성, 비용은 AI가 아니라 계산 엔진이 냅니다.</p></li>
+  <section id="do"><h2>하는 일</h2><ol>
+    <li><b>그립니다</b><p>만들 서비스를 문장으로 쓰면 AI가 구조를 짭니다. 부품을 직접 넣고 이어도 됩니다.</p></li>
+    <li><b>꺼봅니다</b><p>서버를 끄고 사용자를 늘려 봅니다. 응답 속도, 가용성, 비용은 AI가 아니라 계산 엔진이 냅니다.</p></li>
     <li><b>고칩니다</b><p>AI가 설계 패턴을 근거로 개선안을 냅니다. 승인해야 적용되고, 결과가 나빠지면 되돌립니다.</p></li>
-  </ol>
+  </ol></section>
+  <section id="ex"><h2>예시 설계도</h2><div class="exs"></div></section>
+  <section id="mcp" class="two"><div><h2>AI 도구에서 바로 부르기</h2><p>Claude Code와 Cursor에서 MCP로 연결하면 대화하면서 설계도를 시험할 수 있습니다.</p><div class="cmd"><code>claude mcp add --transport http archsim-studio https://archsim-studio.hoy9209.workers.dev/mcp</code><button class="b" data-act="copymcp" data-i="copy">복사</button></div></div>
+  <div><h2>큐는 KRR Pulse에서 더 깊이</h2><p>Kafka, Redis Streams, RabbitMQ를 나란히 놓고 비교하는 실험실입니다. 설계도의 큐 카드에서도 바로 이어집니다.</p><a class="b kr" href="https://krr-pulse.hoy9209.workers.dev/#/ai" target="_blank" rel="noopener" data-i="radio">KRR Pulse 열기</a></div></section>
+  <footer class="foot"><div class="fb"><a class="brand" href="#home" data-i="layers">ArchSim Studio</a><p>서버를 꺼보기 전에, 설계도에서 먼저 꺼보는 시뮬레이터입니다.</p></div>
+    <nav aria-label="스튜디오"><h3>스튜디오</h3><a href="#studio">스튜디오 열기</a><button data-to="ex">예시 설계도</button><button data-open="patterns">설계 패턴 25개</button><button data-open="how">작동 원리</button></nav>
+    <nav aria-label="연결"><h3>연결</h3><button data-open="mcp">MCP 연결</button><a href="https://krr-pulse.hoy9209.workers.dev/#/ai" target="_blank" rel="noopener">KRR Pulse</a></nav>
+    <nav aria-label="프로젝트"><h3>프로젝트</h3><a href="https://github.com/92hoy/ArchSim-Studio" target="_blank" rel="noopener">GitHub 소스 코드</a><a href="https://github.com/92hoy/ArchSim-Studio/blob/main/docs/architecture.md" target="_blank" rel="noopener">아키텍처 문서</a><a href="https://github.com/92hoy/ArchSim-Studio/blob/main/docs/specs/simulator-math.md" target="_blank" rel="noopener">계산 방식</a></nav>
+    <p class="fine">성능과 비용 수치는 설계를 비교하기 위한 근사값이며 벤더 견적이 아닙니다. 공유한 설계도는 링크 안에만 담기고 서버에 저장되지 않습니다.</p></footer>
 </main>
 <main id="studio" hidden>
-  <header><a class="brand" href="#home" data-i="layers">ArchSim Studio</a><button class="b o" data-ai>커머스 50만 DAU</button><label class="search"><input aria-label="만들 서비스 설명" id="prompt" placeholder="만들 서비스를 말로 적어 보세요"></label><button class="b o" data-ai>그리기</button><span class="sp"></span><a class="b o" href="https://krr-pulse.hoy9209.workers.dev/#/ai">KRR Pulse</a><button class="b o" data-reset>모두 켜기</button><button class="b" data-ai data-i="link">공유</button></header>
+  <header><a class="brand" href="#home" data-i="layers">ArchSim Studio</a><button class="b" id="preset" data-fly="design"></button><label class="search o"><input aria-label="만들 서비스 설명" id="prompt" placeholder="만들 서비스를 말로 적어 보세요"></label><button class="b o" data-act="draw" data-i="sparkles">그리기</button><span class="sp"></span><button class="b o" data-fly="find" data-i="search">검색 <kbd>Ctrl K</kbd></button><a class="b kr" href="https://krr-pulse.hoy9209.workers.dev/#/ai" target="_blank" rel="noopener" data-i="radio">KRR Pulse</a></header>
+  <nav class="rail" aria-label="기능" id="rail"></nav>
   <div class="canvas"></div>
-  <footer><div class="key"></div></footer>
-  <aside><section class="ask"><h3>만약에</h3><div class="qs" data-n="5"></div></section><section class="res"><p class="an" role="status"></p><div class="ks"></div></section><section class="trf"><div class="dau"></div></section><section class="det" id="insp"></section><section class="fix"><button class="b p" data-ai data-i="wand-sparkles">AI 자동 개선</button></section></aside>
+  <footer><div class="key"></div><div class="tools" id="tools"></div></footer>
+  <aside><section class="ask"><h3>만약에</h3><div class="qs" data-n="5"></div></section><section class="res"><p class="an" role="status"></p><div class="ks"></div></section><section class="trf"><div class="dau"></div></section><section class="det" id="insp"></section><section class="fix"><button class="b p" data-act="improve" data-i="wand-sparkles">AI 자동 개선</button></section><section id="aip" aria-label="AI 자동 개선" hidden></section></aside>
+  <div id="fly" role="dialog" hidden></div>
 </main>
+<p id="toast" role="status" hidden></p>
+<input type="file" id="file" accept="application/json,.json" aria-label="설계도 JSON 파일" hidden>
 <script>/*SIM*/</script>
 <script>
 {
-const {P,simulate,buildExperiments,answerExperiment,saturationDau}=S,ICON=/*ICONS*/;
+const {PS,simulate,buildExperiments,answerExperiment,saturationDau,editSpec,makeEdge,makeNode,canLink,serializeState,parseState,buildShareUrl,PATTERNS}=S,ICON=/*ICONS*/;
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-const NI={client:'users',cdn:'globe',lb:'network',api:'server',cache:'zap',mq:'layers',worker:'cpu',db:'database'};
-const KIND={client:'클라이언트',cdn:'CDN',lb:'로드밸런서',api:'API 서버',cache:'캐시',mq:'Kafka',worker:'워커',db:'DB'};
-const CAT={client:'in',cdn:'in',lb:'in',api:'svc',cache:'store',mq:'asy',worker:'asy',db:'store'};
-const N=P.spec.nodes,E=P.spec.edges,by=Object.fromEntries(N.map(n=>[n.id,n]));
+const fresh=x=>{const p=structuredClone(x);p.base0=simulate(p.spec,p.workload,{killed:[]});return p};let P=fresh(PS['commerce-500k']);const NI={client:'users',cdn:'globe',lb:'network',api:'server',cache:'zap',mq:'layers',worker:'cpu',db:'database',storage:'hard-drive'};
+const KIND={client:'클라이언트',cdn:'CDN',lb:'로드밸런서',api:'API 서버',cache:'캐시',mq:'Kafka',worker:'워커',db:'DB',storage:'저장소'};
+const CAT={client:'in',cdn:'in',lb:'in',api:'svc',cache:'store',mq:'asy',worker:'asy',db:'store',storage:'store'};
+let N,E,by;const LN={client:0,cdn:0,lb:0,api:1,cache:2,mq:2,worker:3,db:4,storage:4};const load=()=>{N=P.spec.nodes;E=P.spec.edges;by=Object.fromEntries(N.map(n=>[n.id,n]))};
 const LANES=[['진입','요청이 들어오는 곳','in'],['처리','요청에 답하는 곳','svc'],['캐시와 큐','빨리 읽고, 맡겨 두는 곳','asy'],['작업','나중에 처리하는 곳','asy'],['데이터','저장하는 곳','store']];
 /* 넓으면 칸이 가로로, 좁으면 세로로 놓인다 */
-const WIDE={W:1092,H:560,w:168,h:74,pos:{client:[25,96],cdn:[25,212],lb:[25,328],'order-api':[243,328],'product-cache':[461,212],'order-mq':[461,444],'order-worker':[679,444],'order-db':[897,328]}};
-const TALL={W:390,H:560,w:114,h:60,tb:1,pos:{client:[8,38],cdn:[138,38],lb:[268,38],'order-api':[138,150],'product-cache':[8,262],'order-mq':[268,262],'order-worker':[268,374],'order-db':[138,486]}};
-const st={dau:P.workload.dau,killed:[],exp:null,base:P.workload.dau,sel:null,hover:null};let r;const base0=simulate(P.spec,P.workload,{killed:[]});
+const WIDE={W:1092,H:560,w:168,h:74,pos:{media:[897,212],'chat-api':[243,328],'presence-cache':[461,212],'message-mq':[461,444],'fanout-worker':[679,444],'message-db':[897,328],'redirect-api':[243,328],'url-cache':[461,328],'url-db':[897,328],client:[25,96],cdn:[25,212],lb:[25,328],'order-api':[243,328],'product-cache':[461,212],'order-mq':[461,444],'order-worker':[679,444],'order-db':[897,328]}};
+const TALL={W:390,H:560,w:114,h:60,tb:1,pos:{media:[8,486],'chat-api':[138,150],'presence-cache':[8,262],'message-mq':[268,262],'fanout-worker':[268,374],'message-db':[138,486],'redirect-api':[138,150],'url-cache':[138,262],'url-db':[138,486],client:[8,38],cdn:[138,38],lb:[268,38],'order-api':[138,150],'product-cache':[8,262],'order-mq':[268,262],'order-worker':[268,374],'order-db':[138,486]}};
+/* 프리셋은 정해 둔 자리에, 새 부품은 자기 칸의 빈자리에 놓는다 */
+const SLOT={W:[[96,212,328,444],[328,212,444,96],[212,444,96,328],[444,212,96,328],[328,212,444,96]],T:[8,138,268]};
+WIDE.home=WIDE.pos;TALL.home=TALL.pos;
+function place(L){const p={},used=new Set(),k=q=>q.join();for(const n of N)if(!P.custom&&L.home[n.id]){p[n.id]=L.home[n.id];used.add(k(p[n.id]))}
+ for(const n of N){if(p[n.id])continue;const l=LN[n.type],all=L.tb?[138,8,268].map(x=>[x,[38,150,262,374,486][l]]):SLOT.W[l].map(y=>[25+218*l,y]),q=all.find(q=>!used.has(k(q)));if(!q)return false;p[n.id]=q;used.add(k(q))}L.pos=p;return true}
+const seat=()=>{load();return place(WIDE)&place(TALL)};seat();
+const st={tb:false,zoom:1,dau:P.workload.dau,killed:[],exp:null,base:P.workload.dau,sel:null,hover:null};let r;
 const num=x=>Math.round(x).toLocaleString('ko-KR'),man=x=>x>=1e4?num(x/1e4)+'만 명':num(x)+'명';
 const ms=v=>v>=9999?'한계 초과':v>=1000?(v/1000).toFixed(1)+'초':Math.round(v)+'ms';
 function hops(a){const d={[a]:0},q=[a];for(const x of q)for(const e of E){const y=e.source===x?e.target:e.target===x?e.source:0;if(y&&!(y in d)){d[y]=d[x]+1;q.push(y)}}return d}
@@ -170,32 +279,80 @@ function build(B,L){const s=B.el;B.L=L;s.classList.toggle('tb',!!L.tb);
  s.innerHTML=LANES.map(([t,p,k],i)=>`<div class="lane" style="${L.tb?`top:${i*112}px;height:112px`:`left:${i*218}px;width:218px`};--c:var(--${k})"><h2>${t}</h2><p>${p}</p></div>`).join('')+
  `<div class="in"><svg class="w" aria-hidden="true">${E.map(e=>{const d=route(L,L.pos[e.source],L.pos[e.target]);return`<g class="e" data-id="${e.id}"><path class="l" d="${d}"/><path class="bk" d="${d}"/><path class="go" d="${d}"/><circle class="xb" r="9"/><path class="x"/></g>`}).join('')}</svg>`+
  N.map(n=>{const p=L.pos[n.id];return`<button class="n" data-id="${n.id}" style="left:${p[0]}px;top:${p[1]}px;--c:var(--${CAT[n.type]})"><span class="h"><span class="ic">${ic(NI[n.type])}</span><span class="nm">${n.label}</span><span class="led"></span></span><span class="sub"><i style="font-style:normal"></i><span class="st"></span></span><span class="m">${Array.from({length:20},(_,i)=>`<i style="--i:${i}"></i>`).join('')}</span></button>`}).join('')+
- `<a class="krr" href="${P.spec.nodes.find(n=>n.type==='mq').meta.drilldownUrl}" style="left:${L.pos['order-mq'][0]+(L.tb?0:2)}px;top:${L.pos['order-mq'][1]+L.h+2}px">KRR Pulse${L.tb?'':`에서 실험 ${ic('external-link')}`}</a></div>`;
+ `<a class="krr" ${N.some(n=>n.type==='mq')?'':'hidden'} target="_blank" rel="noopener" href="https://krr-pulse.hoy9209.workers.dev/#/ai" style="left:${L.pos[(N.find(n=>n.type==='mq')??N[0]).id][0]+(L.tb?0:2)}px;top:${L.pos[(N.find(n=>n.type==='mq')??N[0]).id][1]+L.h+2}px">KRR Pulse${L.tb?'':`에서 실험 ${ic('external-link')}`}</a></div>`;
  B.wires=E.map(e=>({e,g:$(`.e[data-id="${e.id}"]`,s)}))}
-function fit(B){const c=B.c,w=c.clientWidth,h=c.clientHeight;if(!w)return false;const L=w<880?TALL:WIDE,fresh=B.L!==L;if(fresh)build(B,L);
- const phone=innerWidth<=820,k=L.tb?(phone?Math.min(1.35,w/L.W):Math.min(1.35,w/L.W,h/L.H)):Math.min(1.3,w/L.W);c.style.height=phone?L.H*k+'px':'';
- const sh=phone?L.H:Math.max(L.H,h/k),x=L.tb?(w/k-L.W)/2:0;B.el.style.cssText=`left:0;top:0;width:${w/k}px;height:${sh}px;transform:scale(${k})`;
+function fit(B){const c=B.c,w=c.clientWidth,h=c.clientHeight;if(!w)return false;const studio=!!c.closest('#studio'),L=w<800||(studio&&st.tb)?TALL:WIDE,fresh=B.L!==L;if(fresh)build(B,L);
+ const phone=innerWidth<=820,k0=L.tb?(phone?Math.min(1.35,w/L.W):Math.min(1.35,w/L.W,h/L.H)):Math.min(1.3,w/L.W),k=k0*(studio&&!phone?st.zoom:1);c.style.height=phone?L.H*k+'px':'';
+ const sh=phone?L.H:Math.max(L.H,h/k),sw=Math.max(L.W,w/k),x=L.tb?(sw-L.W)/2:0;B.el.style.cssText=`left:0;top:0;width:${sw}px;height:${sh}px;transform:scale(${k})`;
  $('.in',B.el).style.transform=`translate(${x}px,${L.tb?0:Math.min(110,(sh-L.H)/2)}px)`;return fresh}
-function flip(id){st.killed=st.killed.includes(id)?st.killed.filter(x=>x!==id):[...st.killed,id];st.exp=null;paint(id)}
+function flip(id){keep();st.killed=st.killed.includes(id)?st.killed.filter(x=>x!==id):[...st.killed,id];st.exp=null;paint(id)}
 $$('.key').forEach(k=>k.innerHTML=`<span><svg viewBox="0 0 44 10"><path d="M0 5h44" stroke="var(--wire)" stroke-width="1.5"/><path d="M8 5h12" stroke="var(--go)" stroke-width="2.5"/><path d="M27 5h9" stroke="var(--bk)" stroke-width="2.5"/></svg>동기: 답이 돌아올 때까지 기다림</span><span><svg viewBox="0 0 44 10"><path d="M0 5h44" stroke="var(--async)" stroke-width="1.5" stroke-dasharray="5 5"/></svg>비동기: 맡기고 기다리지 않음</span><span><svg viewBox="0 0 44 10"><path d="M0 5h44" stroke="var(--main)" stroke-width="2"/></svg>가장 오래 걸리는 경로</span>`);
 $$('.dau').forEach((d,i)=>d.innerHTML=`<div><label for="d${i}">하루 사용자 <b></b></label><span></span></div><input id="d${i}" type="range" min="4" max="7" step="0.02"><small></small>`);
 $$('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',ic(b.dataset.i)));
 const KP=[['응답 속도(p95)',r=>r.p95Ms,ms,r=>r.p95Ms>=1000?'bad':''],['가용성',r=>r.availability*100,v=>v.toFixed(2)+'%',r=>r.availability<.99?'bad':''],['단일 장애점',r=>r.spofIds.length,v=>Math.round(v)+'개',r=>r.spofIds.length?'warn':''],['월 비용',r=>r.cost.total,v=>'$'+num(v),()=>'']];
 $$('.ks').forEach(k=>k.innerHTML=KP.map(([l])=>`<div class="k"><span>${l}</span><b></b></div>`).join(''));
 const calm=matchMedia('(prefers-reduced-motion:reduce)');let last=null,run=0;
-function kpi(now){const id=++run,from=last??now,t0=performance.now(),touched=now.p95Ms!==base0.p95Ms||now.cost.total!==base0.cost.total||now.availability!==base0.availability;last=now;
- const put=k=>$$('.ks').forEach(box=>KP.forEach(([,g,f,t],i)=>{const b=box.children[i].lastChild,a=g(from),z=g(now);b.className=t(now);b.textContent=f(a+(z-a)*k);if(touched&&g(base0)!==z)b.insertAdjacentHTML('afterbegin',`<em>${f(g(base0))} →</em>`)}));
+function kpi(now){const id=++run,from=last??now,t0=performance.now(),touched=now.p95Ms!==P.base0.p95Ms||now.cost.total!==P.base0.cost.total||now.availability!==P.base0.availability;last=now;
+ const put=k=>$$('.ks').forEach(box=>KP.forEach(([,g,f,t],i)=>{const b=box.children[i].lastChild,a=g(from),z=g(now);b.className=t(now);b.textContent=f(a+(z-a)*k);if(touched&&f(g(P.base0))!==f(z))b.insertAdjacentHTML('afterbegin',`<em>${f(g(P.base0))} →</em>`)}));
  if(calm.matches||from===now){put(1);return}const f=t=>{if(id!==run)return;const k=Math.min(1,Math.max(0,(t-t0)/380));put(1-(1-k)**3);if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
 const state=m=>m.killed?'off':m.down?'down':m.utilization>=1?'hot':m.utilization>=.7?'warm':'ok';
-function detail(id){const n=by[id],m=r.nodes.find(x=>x.id===id),off=m.killed;return`<h2>${n.label}</h2><p>${KIND[n.type]}${n.type==='client'?'':`, ${n.replicas}대`}</p><dl><dt>들어오는 요청</dt><dd>${num(m.inflowTps)} TPS</dd>${n.type==='client'?'':`<dt>사용률</dt><dd class="${m.utilization>=1?'bad':''}">${num(m.utilization*100)}%</dd><dt>월 비용</dt><dd>$${num(m.monthlyUsd)}</dd>`}</dl>${n.type==='client'?'':`<button class="b ${off?'':'kill'}" data-kill="${id}">${ic('power')}${off?'다시 켜기':'이 부품 끄기'}</button>`}`}
+const TIER=[['small','Small'],['medium','Medium'],['large','Large']];
+function detail(id){const n=by[id],m=r.nodes.find(x=>x.id===id),off=m.killed,c=n.type==='client',fix=n.tier==='managed';
+ return`<div class="top" style="--c:var(--${CAT[n.type]})"><span class="t">${ic(NI[n.type])}</span><div><h2>${n.label}</h2><p>${KIND[n.type]}${c?'':`, ${n.replicas}대`}</p></div></div><dl><dt>들어오는 요청</dt><dd>${num(m.inflowTps)} TPS</dd>${c?'':`<dt>사용률</dt><dd class="${m.utilization>=1?'bad':''}">${num(m.utilization*100)}%</dd><dt>월 비용</dt><dd>$${num(m.monthlyUsd)}</dd>`}</dl>`+
+ (c?'':`${fix?'':`<div class="set"><label>서버 크기<select id="tier">${TIER.map(([v,t])=>`<option value="${v}" ${n.tier===v?'selected':''}>${t}</option>`).join('')}</select></label><div>대수<div class="step"><button data-rep="-1" aria-label="한 대 줄이기">−</button><span>${n.replicas}</span><button data-rep="1" aria-label="한 대 늘리기">+</button></div></div></div>`}<button class="b ${off?'revive':'kill'}" data-kill="${id}">${ic('power')}${off?'다시 켜기':'이 부품 끄기'}</button>${n.type==='mq'?`<a class="b kr" style="margin-top:8px" target="_blank" rel="noopener" href="https://krr-pulse.hoy9209.workers.dev/#/ai">${ic('radio')}KRR Pulse에서 큐 비교하기</a>`:''}<div class="row"><button class="b" data-fly="join">${ic('link')}연결</button><button class="b" data-act="del">${ic('trash')}삭제</button></div>`)}
+/* 기능이 놓이는 자리 */
+const RAIL=[['design','shapes','설계도'],['add','plus','부품 추가'],['ai','sparkles','AI 도구'],['save','folder-open','저장'],['share','link','공유'],['mcp','plug','MCP'],['krr','radio','KRR Pulse'],0,['how','circle-question-mark','작동 원리'],['git','git-fork','GitHub']];
+$('#rail').innerHTML=RAIL.map(x=>!x?'<span class="sp"></span>':x[0]==='krr'?`<a class="kr" target="_blank" rel="noopener" href="https://krr-pulse.hoy9209.workers.dev/#/ai">${ic(x[1])}${x[2]}</a>`:x[0]==='git'?`<a target="_blank" rel="noopener" href="https://github.com/92hoy/ArchSim-Studio">${ic(x[1])}${x[2]}</a>`:`<button data-fly="${x[0]}" aria-expanded="false">${ic(x[1])}${x[2]}</button>`).join('');
+$('#tools').innerHTML=`<button class="b" data-fly="add">${ic('plus')}부품 추가</button><button class="b" data-reset>${ic('power')}모두 켜기</button><i></i>`+[['undo-2','되돌리기','undo'],['arrow-left-right','가로 세로 바꾸기','dir',1],['minus','축소','zout',1],['plus','확대','zin',1],['maximize','화면 맞춤','zfit',1]].map(([i,t,a,d])=>`<button class="b sq${d?' dsk':''}" ${a==='undo'?'id="undo"':''} data-act="${a}" title="${t}" aria-label="${t}">${ic(i)}</button>`).join('');
+const PL={'commerce-500k':['커머스 50만 DAU','조회는 캐시로, 주문은 Kafka로'],'realtime-chat':['실시간 채팅','Redis Streams로 메시지 전달'],'url-shortener':['URL 단축기','읽기가 대부분인 단순한 구조']};
+const it=(i,t,d,at,c,e='')=>`<li><button ${at} ${c?`style="--c:var(--${c})"`:''}><span class="t">${ic(i)}</span><b>${t}</b><small>${d}</small>${e?`<em>${e}</em>`:''}</button></li>`,act=a=>`data-act="${a}"`,go2=f=>`data-fly="${f}"`,esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const TN={cdn:'CDN',lb:'로드밸런서',api:'API 서버',cache:'캐시',mq:'메시지 큐',worker:'워커',db:'DB',storage:'저장소'},MCP='claude mcp add --transport http archsim-studio https://archsim-studio.hoy9209.workers.dev/mcp';
+let saves=[];try{saves=JSON.parse(localStorage.getItem('archsim-ref')||'[]')}catch{}
+const title=()=>P.custom?P.spec.name:PL[P.id][0],stateNow=()=>({spec:P.spec,workload:{...P.workload,dau:st.dau},killed:st.killed});
+const finds=()=>[...buildExperiments(P.spec,{...P.workload,dau:st.exp?st.base:st.dau}).map(e=>['flask-conical',e.question,'실험',`data-exp="${e.id}"`,'svc']),...N.map(n=>[NI[n.type],n.label,'이 부품 열기',`data-node="${n.id}"`,CAT[n.type]]),['plus','부품 추가','서버, 캐시, 큐, DB 넣기',go2('add')],['shapes','예시 설계도','세 가지 예시',go2('design')],['link','링크 복사','설계도와 트래픽이 담깁니다',act('share')],['folder-open','저장과 불러오기','',go2('save')],['download','JSON으로 내보내기','',act('export')],['file-up','JSON 가져오기','',act('import')],['wand-sparkles','AI 자동 개선','승인해야 적용됩니다',act('improve'),'asy'],['book-open','설계 패턴 보기','AI가 근거로 쓰는 자료',go2('patterns'),'asy'],['plug','MCP 연결','Claude Code, Cursor에서 호출',go2('mcp'),'store'],['circle-question-mark','작동 원리','',go2('how')],['radio','KRR Pulse','메시지 큐 비교 실험실',act('krr'),'krr']];
+const LIST={find:q=>{const l=finds().filter(x=>(x[1]+x[2]).toLowerCase().includes(q));return l.length?'<ul>'+l.map(x=>it(x[0],esc(x[1]),x[2],x[3],x[4])).join('')+'</ul>':'<p class="empty">맞는 기능이나 부품이 없습니다. 다른 낱말로 찾아보세요.</p>'},
+ patterns:q=>{const l=PATTERNS.filter(p=>(p.title+p.snippet).toLowerCase().includes(q));return l.length?'<dl>'+l.map(p=>`<dt>${p.title}</dt><dd>${p.snippet}</dd>`).join('')+'</dl>':'<p class="empty">맞는 패턴이 없습니다. 다른 낱말로 찾아보세요.</p>'}};
+const FLY={design:()=>['설계도','<ul>'+Object.entries(PL).map(([k,[t,d]])=>it('shapes',t,d,`data-preset="${k}"`,'svc',!P.custom&&P.id===k?'보는 중':'')).join('')+it('sparkles','말로 설계도 그리기','문장을 구조로 바꿉니다',act('prompt'),'asy')+it('search','빠른 검색','기능과 부품을 이름으로 찾습니다',go2('find'))+'</ul>'],
+ find:()=>['빠른 검색','<input class="fi" data-list="find" aria-label="기능과 부품 검색" placeholder="예: DB, 공유, 캐시"><div class="out">'+LIST.find('')+'</div>',1],
+ patterns:()=>[`설계 패턴 ${PATTERNS.length}개`,'<p>AI는 이 목록에서 근거를 찾은 경우에만 고칠 방법을 제안합니다.</p><input class="fi" data-list="patterns" aria-label="패턴 검색" placeholder="예: 캐시, 이중화, 큐"><div class="out">'+LIST.patterns('')+'</div>',1],
+ add:()=>['부품 추가','<div class="grid">'+Object.entries(TN).map(([k,t])=>`<button style="--c:var(--${CAT[k]})" data-add="${k}"><span>${ic(NI[k])}</span>${t}</button>`).join('')+'</div><p>역할에 맞는 칸에 놓이고 이을 수 있는 부품과 바로 연결됩니다.</p>'],
+ join:()=>{const s=by[st.sel],l=N.filter(n=>n.id!==s.id&&canLink(s.type,n.type)&&!E.some(e=>e.source===s.id&&e.target===n.id)),c=E.filter(e=>e.source===s.id||e.target===s.id);return[`${esc(s.label)} 연결`,(l.length?'<ul>'+l.map(n=>it(NI[n.type],esc(n.label),'여기로 잇기',`data-join="${n.id}"`,CAT[n.type])).join('')+'</ul>':'<p>새로 이을 수 있는 부품이 없습니다.</p>')+(c.length?'<ul>'+c.map(e=>it('x',`${esc(by[e.source].label)}에서 ${esc(by[e.target].label)}`,e.mode==='async'?'비동기 연결 끊기':'동기 연결 끊기',`data-cut="${e.id}"`)).join('')+'</ul>':'')]},
+ ai:()=>['AI 도구','<ul>'+it('wand-sparkles','약한 곳 자동으로 고치기','승인해야 적용됩니다',act('improve'),'asy')+it('book-open','설계 패턴 보기','AI가 근거로 쓰는 자료',go2('patterns'),'asy')+it('shield-check','AI 평가 결과','상황 28개로 채점',act('eval'),'asy')+'</ul>'],
+ save:()=>['저장과 불러오기','<ul>'+it('plus','지금 설계도 저장','이 브라우저에 보관합니다',act('save'),'svc')+saves.map((x,i)=>`<li class="rowx"><button data-load="${i}"><span class="t">${ic('folder-open')}</span><b>${esc(x.name)}</b><small>${esc(x.at)}</small></button><button class="del" data-drop="${i}" aria-label="${esc(x.name)} 지우기">${ic('trash')}</button></li>`).join('')+it('download','JSON으로 내보내기','파일로 내려받습니다',act('export'))+it('file-up','JSON 가져오기','파일에서 설계도를 엽니다',act('import'))+'</ul>'],
+ share:()=>['공유','<ul>'+it('link','링크 복사','받은 사람도 같은 설계도와 트래픽을 봅니다',act('share'),'svc')+'</ul><p>설계도는 링크 안에 담기고 서버에는 저장되지 않습니다.</p>'],
+ mcp:()=>['내 AI 도구에 연결 (MCP)',`<p>Claude Code나 Cursor에서 이 시뮬레이터를 바로 부를 수 있습니다.</p><code>${MCP}</code><ul>`+it('copy','명령어 복사','터미널에 붙여 넣으세요',act('copymcp'),'store')+it('plug','지금 설계도로 시험 호출','simulate_architecture의 답을 봅니다',act('try'),'store')+'</ul><div class="out"></div>'],
+ how:()=>['작동 원리','<dl><dt>AI</dt><dd>설계도의 구조와 고칠 방법을 제안합니다. 숫자는 만들지 못합니다.</dd><dt>계산 엔진</dt><dd>트래픽, 지연, 가용성, 비용을 계산합니다. 같은 설계도에는 언제나 같은 답을 냅니다.</dd><dt>사람</dt><dd>AI의 제안을 보고 승인하거나 거절합니다. 승인 전에는 설계도가 바뀌지 않습니다.</dd></dl>']};
+let fly=null,opener=null;function openFly(k){const f=$('#fly');if(k&&!fly)opener=document.activeElement;fly=k;f.hidden=!k;$$('[data-fly]').forEach(b=>b.hasAttribute('aria-expanded')&&b.setAttribute('aria-expanded',b.dataset.fly===k||(k==='join'&&false)));if(!k){if(opener?.isConnected)opener.focus({preventScroll:true});opener=null;return}const[t,h,big]=FLY[k]();f.className=big?'big':'';f.setAttribute('aria-label',t);f.innerHTML=`<div><h2>${t}</h2><button class="x0" aria-label="닫기">${ic('x')}</button></div>${h}`;f.scrollTop=0;($('.fi',f)??$('.x0',f)).focus({preventScroll:true})}
+const say=t=>toast(t,1);async function copy(t,ok){let done=false;try{await navigator.clipboard.writeText(t);done=true}catch{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();done=document.execCommand('copy');a.remove()}say(done?ok:'복사하지 못했습니다. 브라우저의 복사 권한을 확인해 주세요.')}
+/* 편집은 실제 앱의 검증 함수를 그대로 거친다 */
+function edit(t,ops,sel){const x=editSpec(P.spec,t,ops);if(!x.ok){say(x.issues[0].message);return false}keep();const old=P;P={...P,spec:x.spec,edited:true};if(!seat()){P=old;seat();past.pop();say('이 시안은 한 칸에 세 개까지만 놓습니다. 실제 앱은 40개까지 놓입니다.');return false}st.killed=st.killed.filter(i=>by[i]);if(st.exp){st.exp=null;st.dau=st.base}if(sel!==undefined)st.sel=sel;swap(P);paint();return true}
+function addNode(k){const n=makeNode(P.spec,k,TN[k]),same=TN[k],c=N.filter(x=>x.type===k).length;if(c)n.label=`${same} ${c+1}`;const from=(by[st.sel]&&canLink(by[st.sel].type,k)?by[st.sel]:null)??['api','worker','mq','lb','cdn','client'].map(t=>N.find(x=>x.type===t&&canLink(t,k))).find(Boolean);if(!from){say('이을 수 있는 부품이 없습니다.');return}if(edit(`${n.label} 추가`,[{op:'add_node',node:n},{op:'add_edge',edge:makeEdge(P.spec,from,n)}],n.id)){openFly(null);say(`${n.label} 추가, ${from.label}에서 이었습니다.`)}}
+function openState(j,name){const x=parseState(j);if(!x.ok){say(x.message);return}const old=P;P={id:'custom',custom:true,spec:x.state.spec,workload:x.state.workload,edited:false,base0:simulate(x.state.spec,x.state.workload,{killed:[]})};if(!seat()){P=old;seat();say('이 시안은 한 칸에 세 개까지만 놓습니다.');return}const now=P;P=old;keep();P=now;Object.assign(st,{exp:null,sel:null,dau:P.workload.dau,base:P.workload.dau,killed:x.state.killed});r=P.base0;swap(P);openFly(null);paint();say(`${name} 열기 완료`)}
+let plan=null;function improve(){openFly(null);const w={...P.workload,dau:st.dau},now=simulate(P.spec,w,{killed:[]}),sp=now.spofIds.map(i=>by[i]).find(n=>n&&n.type!=='client'&&n.replicas<20),b=by[now.bottleneckId],hot=now.maxUtilization>=1&&b&&b.replicas<20,n=hot?b:sp??b,to=Math.min(20,hot?Math.max(n.replicas+1,Math.ceil(n.replicas*now.maxUtilization/.7)):n.replicas+1);
+ const ops=[{op:'update_node',nodeId:n.id,changes:{replicas:to}}],x=editSpec(P.spec,'개선안',ops);if(!x.ok){say(x.issues[0].message);return}const z=simulate(x.spec,w,{killed:[]}),e=PATTERNS.find(p=>p.id===(hot?'latency-utilization':{db:'db-replication',api:'stateless-api-redundancy',lb:'lb-redundancy',cache:'cache-replication',worker:'consumer-scaling'}[n.type]??'latency-utilization'));plan={ops,n};
+ $('#aip').innerHTML=`<button class="b bk0" data-act="reject">${ic('undo-2')}돌아가기</button><ol class="stp"><li>${ic('check')}약한 곳 진단</li><li>${ic('check')}설계 패턴에서 근거 찾기</li><li class="cur">승인 기다리는 중</li></ol><h2>${esc(n.label)} 대수를 ${to}대로 늘립니다</h2><p class="chg">${esc(n.label)} ${n.replicas}대 → ${to}대</p><table><tr><th>지표</th><th>지금</th><th>적용하면</th></tr>${KP.map(([l,g,f])=>`<tr><td>${l}</td><td>${f(g(now))}</td><td>${f(g(z))}</td></tr>`).join('')}</table><blockquote><b>${e.title}</b>${e.snippet}</blockquote><div class="row"><button class="b" data-act="reject">거절</button><button class="b p" data-act="approve">승인하고 적용</button></div><p class="no">시안에서는 정해 둔 규칙으로 고른 예시입니다. 실제 앱에서는 AI가 제안합니다.</p>`;$('#aip').hidden=false;$('#aip .p').focus({preventScroll:true})}
+const ACT={share:async()=>{try{copy(await buildShareUrl(stateNow(),'https://archsim-studio.hoy9209.workers.dev/'),'링크를 복사했습니다. 실제 사이트에서 같은 설계도가 열립니다.')}catch{say('링크를 만들지 못했습니다.')}},copymcp:()=>copy(MCP,'명령어를 복사했습니다. 터미널에 붙여 넣으세요.'),
+ export:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([serializeState(stateNow())],{type:'application/json'}));a.download=title().replace(/[\\/:*?"<>|]/g,'_')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3);say('JSON 파일을 만들었습니다.')},import:()=>$('#file').click(),
+ save:()=>{saves.unshift({name:title(),at:new Date().toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'}),j:serializeState(stateNow())});saves=saves.slice(0,10);let ok=true;try{localStorage.setItem('archsim-ref',JSON.stringify(saves))}catch{ok=false}openFly('save');say(ok?'저장했습니다.':'저장했습니다. 이 창을 닫으면 사라집니다.')},
+ try:()=>{const o={p95Ms:Math.round(r.p95Ms),availability:+r.availability.toFixed(5),monthlyUsd:Math.round(r.cost.total),bottleneck:r.bottleneckId,spof:r.spofIds};$('#fly .out').innerHTML=`<pre>${esc(JSON.stringify(o,null,2))}</pre>`},
+ krr:()=>open('https://krr-pulse.hoy9209.workers.dev/#/ai','_blank','noopener'),prompt:()=>{openFly(null);const p=$('#prompt');p.offsetWidth?p.focus():toast('여기서 문장을 입력하는 창이 열립니다.')},draw:()=>toast('적은 문장을 AI가 설계도로 그립니다.'),eval:()=>toast('상황 28개로 채점한 결과가 열립니다.'),
+ improve,reject:()=>{$('#aip').hidden=true;$('[data-act=improve]').focus({preventScroll:true})},approve:()=>{$('#aip').hidden=true;const n=plan.n;if(edit('AI 개선안',plan.ops,n.id))say('개선안을 적용했습니다. 되돌리기로 취소할 수 있습니다.')},
+ del:()=>{const n=by[st.sel],ops=[{op:'remove_node',nodeId:n.id}];if(edit(`${n.label} 삭제`,ops,null))say(`${n.label} 부품을 지웠습니다. 되돌리기로 살릴 수 있습니다.`)},
+ undo:()=>{const o=past.pop();if(!o)return;Object.assign(st,{dau:o.dau,killed:o.killed,exp:o.exp,base:o.base});P=o.P;seat();if(!by[st.sel])st.sel=null;swap(P);paint()},
+ dir:()=>{st.tb=!st.tb;boards.forEach(fit);paint()},zin:()=>zoom(1.2),zout:()=>zoom(1/1.2),zfit:()=>{st.zoom=1;boards.forEach(fit)}};
+const zoom=k=>{st.zoom=Math.min(2,Math.max(.5,st.zoom*k));boards.forEach(fit)};
+$('.exs').innerHTML=Object.entries(PL).map(([k,[t,d]])=>`<button data-preset="${k}"><span class="pt">${PS[k].spec.nodes.map(n=>`<i style="--c:var(--${CAT[n.type]})">${ic(NI[n.type])}</i>`).join('')}</span><b>${t}</b><small>${d}</small><span class="go2">스튜디오에서 열기</span></button>`).join('');
+let tt;function toast(t,own){const e=$('#toast');e.textContent=own?t:'실제 앱에서는 '+t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,3200)}
+const past=[],keep=()=>{past.push(structuredClone({dau:st.dau,killed:st.killed,exp:st.exp,base:st.base,P}));if(past.length>50)past.shift()};
+function swap(p){P=p;seat();for(const b of boards)b.L=null;boards.forEach(fit)}
 function paint(src){const w={...P.workload,dau:st.dau};r=simulate(P.spec,w,{killed:st.killed});const d=src?hops(src):{},cp=r.criticalPath,m=id=>r.nodes.find(x=>x.id===id);
- const touched=st.exp||st.killed.length||st.dau!==P.workload.dau,a=answerExperiment(P.spec,r),tone={holds:'good',slow:'warn',backlog:'warn',overload:'bad',down:'bad'};
+ const touched=P.edited||st.exp||st.killed.length||st.dau!==P.workload.dau,a=answerExperiment(P.spec,r),tone={holds:'good',slow:'warn',backlog:'warn',overload:'bad',down:'bad'};
  $$('.an').forEach(x=>{x.innerHTML='<b></b><span></span>';x.firstChild.textContent=touched?a.headline:'지금은 버팁니다';x.firstChild.className=touched?tone[a.verdict]:'';x.lastChild.textContent=touched?a.reason:`가장 바쁜 ${by[r.bottleneckId].label}도 처리 용량의 ${num(r.maxUtilization*100)}%만 씁니다.`});
  const bw={...P.workload,dau:st.exp?st.base:st.dau},ex=buildExperiments(P.spec,bw);
  $$('.qs').forEach(q=>{q.innerHTML=ex.slice(0,+q.dataset.n).map(e=>{let s='';{const x=simulate(P.spec,e.workload,{killed:e.killed}),v=answerExperiment(P.spec,x).verdict;s=`<span class="rs ${tone[v]}">${e.id==='find-limit'?man(e.workload.dau/1.01):v==='down'?'멈춤':v==='backlog'?'밀림':num(x.maxUtilization*100)+'%'}</span>`}return`<button class="q" data-exp="${e.id}" aria-pressed="${st.exp===e.id}"><span>${e.question}</span>${s}</button>`}).join('')});
  for(const L of boards){if(!L.L)continue;
   for(const n of N){const el=$(`.n[data-id="${n.id}"]`,L.el),x=m(n.id),s=state(x),u=Math.round(x.utilization*100),dead=s==='off'||s==='down',c=n.type==='client';el.style.setProperty('--w',(d[n.id]??0)*80+'ms');
-   el.className=`n ${s}${st.sel===n.id?' sel':''}${el.classList.contains('near')?' near':''}`;const kd=$('.sub i',el),one=x.spof&&s!=='off'&&s!=='down';kd.textContent=one?'단일 장애점':KIND[n.type]===n.label?'콘텐츠 전송':n.type==='client'?'사용자':KIND[n.type];kd.className=one?'warn':'';$('.st',el).textContent=s==='off'?'꺼짐':s==='down'?'멈춤':c?'':u+'%';el.setAttribute('aria-label',`${n.label}, ${KIND[n.type]}, ${dead?'멈춤':s==='hot'?'과부하':'사용률'} ${dead||c?'':u+'%'}`);
+   el.className=`n ${s}${st.sel===n.id?' sel':''}${el.classList.contains('near')?' near':''}`;const kd=$('.sub i',el),eng={kafka:'Kafka',redis_streams:'Redis Streams',rabbitmq:'RabbitMQ'}[n.meta?.engine],one=x.spof&&s!=='off'&&s!=='down';kd.textContent=one?'단일 장애점':KIND[n.type]===n.label?'콘텐츠 전송':n.type==='client'?'사용자':eng??KIND[n.type];kd.className=one?'warn':'';$('.st',el).textContent=s==='off'?'꺼짐':s==='down'?'멈춤':c?'':u+'%';el.setAttribute('aria-label',`${n.label}, ${KIND[n.type]}, ${dead?'멈춤':s==='hot'?'과부하':'사용률'} ${dead||c?'':u+'%'}`);
    const f=dead||c?0:Math.min(1,x.utilization);$$('.m i',el).forEach((t,i)=>t.classList.toggle('on',f>0&&i<Math.max(1,Math.round(f*20))))}
   for(const {e,g} of L.wires){const A=m(e.source),B=m(e.target),as=e.mode==='async',cut=A.down||B.down||A.killed||B.killed,main=!as&&!cut&&r.syncAlive&&cp.some((x,i)=>x===e.source&&cp[i+1]===e.target),jam=!as&&!cut&&B.utilization>=1;
    g.setAttribute('class',`e ${as?'async':'sync'}${cut?' cut':''}${main?' main':''}${jam?' jam':''}${g.classList.contains('near')?' near':''}`);
@@ -203,16 +360,34 @@ function paint(src){const w={...P.workload,dau:st.dau};r=simulate(P.spec,w,{kill
    g.style.setProperty('--n',-len+'px');g.style.setProperty('--t',as?Math.max(.5,2.2-load*.45)+'s':(jam?1.5:1)*Math.max(1.5,(1.5+len/260)*(4.2-load)/1.5)+'s');g.style.setProperty('--o',-(e.id.length%7)*.31+'s');
    for(const c of ['go','bk']){const p=$('.'+c,g);p.style.strokeDasharray=`26 ${len+60}`;p.style.display=as||cut||(jam&&c==='bk')?'none':''}
    $('.xb',g).setAttribute('cx',q.x);$('.xb',g).setAttribute('cy',q.y);$('.x',g).setAttribute('d',`M${q.x-4} ${q.y-4}l8 8m0-8-8 8`)}}
- $('#insp').innerHTML=st.sel?detail(st.sel):'<h2>부품</h2><p>설계도에서 부품을 누르면 상태를 보고 끌 수 있습니다.</p>';kpi(r);
+ $('#insp').innerHTML=st.sel?detail(st.sel):'<h2>부품</h2><p>부품을 누르면 여기서 끄거나 크기와 대수를 바꾸고, 연결하거나 지울 수 있습니다.</p>';$('#preset').innerHTML=`<span>${esc(title())}</span>`+ic('chevron-down');$('#undo').disabled=!past.length;$('#studio .res').style.setProperty('--v',touched?`var(--${{good:'ok',warn:'warn',bad:'bad'}[tone[a.verdict]]})`:'');kpi(r);
  const lim=saturationDau(w,r);$$('.dau').forEach(x=>{const i=$('input',x);i.value=Math.log10(st.dau);i.style.setProperty('--p',(Math.log10(st.dau)-4)/3*100+'%');$('b',x).textContent=man(st.dau);$('div>span',x).textContent=`초당 ${num(r.peakTps)}건`;x.classList.toggle('over',r.maxUtilization>=1);const s=$('small',x);s.textContent=lim?`${man(lim)}부터 ${by[r.bottleneckId].label} 포화`:'요청을 처리할 수 없음';s.className=r.maxUtilization>=1||!lim?'bad':''})}
-document.addEventListener('click',e=>{const q=e.target.closest('[data-exp]'),k=e.target.closest('[data-kill]');
+document.addEventListener('click',e=>{const T=x=>e.target.closest(x),V=k=>T(`[data-${k}]`)?.dataset[k];let v;
+ if(!T('#mb')&&$('#menu').classList.contains('open'))mob(false);if(T('#mb')){mob(!$('#menu').classList.contains('open'));return}
+ if(v=V('to')){$('#'+v).scrollIntoView();return}
+ if(v=V('open')){location.hash='#studio';pend=v;return}
+ if(v=V('fly')){openFly(fly===v?null:v);return}
+ if(v=V('act')){ACT[v]();return}
+ if(v=V('add')){addNode(v);return}
+ if(v=V('join')){const s=by[st.sel];if(edit('연결',[{op:'add_edge',edge:makeEdge(P.spec,s,by[v])}])){openFly(null);say(`${s.label}에서 ${by[v].label}로 이었습니다.`)}return}
+ if(v=V('cut')){if(edit('연결 끊기',[{op:'remove_edge',edgeId:v}])){openFly(null);say('연결을 끊었습니다.')}return}
+ if(v=V('node')){st.sel=v;openFly(null);paint();$('#insp').scrollIntoView({block:'nearest'});return}
+ if(v=V('load')){openState(saves[v].j,'저장한 설계도');return}
+ if(v=V('drop')){saves.splice(+v,1);try{localStorage.setItem('archsim-ref',JSON.stringify(saves))}catch{}openFly('save');return}
+ if(v=V('preset')){keep();const x=fresh(PS[v]);Object.assign(st,{exp:null,killed:[],sel:null,dau:x.workload.dau,base:x.workload.dau});r=x.base0;swap(x);openFly(null);if(location.hash!=='#studio')location.hash='#studio';paint();return}
+ if(v=V('rep')){const n=by[st.sel].replicas+ +v;if(n>0&&n<21){edit('대수 변경',[{op:'update_node',nodeId:st.sel,changes:{replicas:n}}]);$(`[data-rep="${v}"]`)?.focus()}return}
+ if(fly&&!T('#fly')||T('.x0'))openFly(null);
+ const q=e.target.closest('[data-exp]'),k=e.target.closest('[data-kill]');
  if(k)flip(k.dataset.kill)
- else if(q){const id=q.dataset.exp;st.sel=null;if(st.exp===id){st.exp=null;st.dau=st.base;st.killed=[];paint();return}if(!st.exp)st.base=st.dau;const x=buildExperiments(P.spec,{...P.workload,dau:st.base}).find(x=>x.id===id);st.exp=id;st.dau=x.workload.dau;st.killed=[...x.killed];paint(x.killed[0]??'client');$(`${location.hash==='#studio'?'#studio':'#home'} [data-exp="${id}"]`).focus({preventScroll:true})}
- else if(e.target.closest('[data-reset]')){if(st.exp)st.dau=st.base;st.exp=null;st.killed=[];st.sel=null;paint()}
- else if(e.target.closest('[data-ai]'))$$('.an').forEach(x=>{x.innerHTML='<span></span>';x.firstChild.textContent='시안에서는 이 버튼이 동작하지 않습니다. 모양만 봐 주세요.'})});
-document.addEventListener('input',e=>{if(e.target.type!=='range')return;if(st.exp){st.exp=null;st.killed=[]}st.dau=Math.round(10**+e.target.value);paint()});
-function go(){const s=location.hash==='#studio';$('#studio').hidden=!s;$('#home').hidden=s;st.sel=null;scrollTo(0,0);boards.forEach(fit);paint()}
-addEventListener('hashchange',go);go();
+ else if(q){if(fly)openFly(null);keep();const id=q.dataset.exp;st.sel=null;if(st.exp===id){st.exp=null;st.dau=st.base;st.killed=[];paint();return}if(!st.exp)st.base=st.dau;const x=buildExperiments(P.spec,{...P.workload,dau:st.base}).find(x=>x.id===id);st.exp=id;st.dau=x.workload.dau;st.killed=[...x.killed];paint(x.killed[0]??'client');$(`${location.hash==='#studio'?'#studio aside':'#home'} [data-exp="${id}"]`)?.focus({preventScroll:true})}
+ else if(e.target.closest('[data-reset]')){keep();if(st.exp)st.dau=st.base;st.exp=null;st.killed=[];st.sel=null;paint()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){openFly(null);mob(false);if(!$('#aip').hidden)ACT.reject()}if((e.ctrlKey||e.metaKey)&&location.hash==='#studio'){const k=e.key.toLowerCase();if(k==='k'){e.preventDefault();openFly('find')}else if(k==='z'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();ACT.undo()}}if(e.key==='Enter'&&e.target.id==='prompt')ACT.draw()});
+let pend=null;function mob(o){$('#menu').classList.toggle('open',o);$('#mb').setAttribute('aria-expanded',o)}
+addEventListener('scroll',()=>{if(location.hash==='#studio')return;const c=innerHeight+scrollY>=document.documentElement.scrollHeight-2?'mcp':['do','ex','mcp'].findLast(i=>$('#'+i).getBoundingClientRect().top<innerHeight*.15);$$('#menu [data-to]').forEach(b=>b.classList.toggle('on',b.dataset.to===c))},{passive:true});
+document.addEventListener('change',e=>{if(e.target.id==='tier')edit('크기 변경',[{op:'update_node',nodeId:st.sel,changes:{tier:e.target.value}}]);if(e.target.id==='file'&&e.target.files[0]){e.target.files[0].text().then(t=>openState(t,'파일'));e.target.value=''}});
+document.addEventListener('input',e=>{const l=e.target.dataset.list;if(l){$('#fly .out').innerHTML=LIST[l](e.target.value.trim().toLowerCase());return}if(e.target.type!=='range')return;if(st.exp){st.exp=null;st.killed=[]}st.dau=Math.round(10**+e.target.value);paint()});
+function go(){openFly(null);$('#aip').hidden=true;const s=location.hash==='#studio';$('#studio').hidden=!s;$('#home').hidden=s;st.sel=null;scrollTo(0,0);boards.forEach(fit);paint();if(s&&pend){openFly(pend);pend=null}}
+r=P.base0;addEventListener('hashchange',go);go();
 }
 </script>
 </body>
