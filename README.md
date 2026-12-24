@@ -25,7 +25,7 @@
 [![Offline Eval](https://github.com/92hoy/ArchSim-Studio/actions/workflows/offline-eval.yml/badge.svg?branch=main&event=push)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/offline-eval.yml)
 [![deploy](https://github.com/92hoy/ArchSim-Studio/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/92hoy/ArchSim-Studio/actions/workflows/deploy.yml)
 
-<img src="docs/images/demo.gif" alt="캐시가 죽으면 DB가 버틸까 버튼을 눌러 답을 보고, 사용자를 100만 명으로 늘리자 주문 DB가 과부하로 바뀌고, 캐시를 켜면 다시 안정되는 데모" width="820" />
+<img src="docs/images/demo.gif" alt="대문에서 스튜디오를 열고 캐시가 죽으면 DB가 버틸까를 눌러 답을 본 뒤, 사용자를 100만 명으로 늘리자 주문 DB가 과부하로 바뀌고, 캐시를 켜면 다시 안정되는 데모" width="820" />
 
 </div>
 
@@ -36,7 +36,7 @@
 
 | 🔗 바로가기 | |
 | --- | --- |
-| 라이브 데모 | **https://archsim-studio.hoy9209.workers.dev** (로그인 없이 바로 실행) |
+| 라이브 데모 | **https://archsim-studio.hoy9209.workers.dev** (로그인 없이 바로 실행) · [스튜디오 바로 열기](https://archsim-studio.hoy9209.workers.dev/studio) |
 | Remote MCP | `https://archsim-studio.hoy9209.workers.dev/mcp` · [클라이언트별 설정](mcp/client-configs.md) |
 | 설계 문서 | [아키텍처](docs/architecture.md) · [시뮬레이터 계산식](docs/specs/simulator-math.md) |
 | 자매 프로젝트 | [KRR Pulse](https://krr-pulse.hoy9209.workers.dev/#/ai) (메시지 브로커 비교 실험실, 메시지 큐 부품에서 바로 연결) |
@@ -52,6 +52,7 @@
 
 | | 기능 | 설명 |
 | :-: | --- | --- |
+| 🚪 | **대문** | 프로젝트 소개를 읽으며 설계도에서 부품을 꺼 보고, 고른 질문이나 예시를 그대로 스튜디오에서 이어서 실험 |
 | ❓ | **"만약에" 질문 버튼** | `캐시가 죽으면 DB가 버틸까?` · `몇 명까지 버틸까?` 같은 질문을 누르면 조건을 적용하고 원인까지 문장으로 답변 |
 | 📐 | **프리셋 3종** | 커머스 50만 DAU · 실시간 채팅 · URL 단축기 구조로 바로 시작 |
 | 💬 | **자연어 구조 생성** | 원하는 서비스를 문장으로 적으면 AI가 구조를 만들고, 규칙에 어긋나면 최대 2회 스스로 교정 |
@@ -63,10 +64,14 @@
 | ⏪ | **자동 롤백** | 가용성 하락 · p95 10% 이상 악화 · SPOF 증가가 나오면 원본을 유지하고 최대 2회 다시 제안 |
 | 🔌 | **Remote MCP** | Claude · Cursor · VS Code · Gemini CLI에서 같은 엔진을 도구 4개로 호출하고, 화면에서 지금 설계도로 시험 호출 |
 | 🔗 | **공유와 저장** | 링크 공유(설계도는 URL 해시에 담겨 서버로 전송되지 않음) · JSON 내보내기와 가져오기 · 스냅샷 |
-| 📱 | **반응형 캔버스** | 데스크톱 · 태블릿 · 모바일 화면에 맞춘 배치, 휴대폰은 끌어서 닫는 바텀시트 |
+| 📱 | **반응형 캔버스** | 진입 · 처리 · 캐시와 큐 · 작업 · 데이터의 다섯 칸 배치. 데스크톱 · 태블릿 · 모바일 화면에 맞춘 배치, 휴대폰은 끌어서 닫는 바텀시트 |
 
 <details>
 <summary>📸 스크린샷</summary>
+
+**대문** (설계도의 부품을 바로 꺼 볼 수 있음)
+
+![대문](docs/images/home.png)
 
 **캐시 중단 + 하루 100만 명** (주문 DB 154%, 응답 속도 상한 도달)
 
@@ -99,7 +104,7 @@
 | 50만 DAU | 정상 | 46% | 76 ms | 99.49% |
 | 50만 DAU | 중단 | 77% | 114 ms | 99.49% |
 | 100만 DAU | 정상 | 93% | 261 ms | 99.49% |
-| 100만 DAU | **중단** | **154%** | **10,000 ms (상한)** | **64.47%** |
+| 100만 DAU | **중단** | **154%** | **10,000 ms (상한)** | **64.46%** |
 
 > 50만에서는 캐시 없이도 버티지만, 100만에서는 DB가 용량을 넘어 요청이 실패하기 시작합니다. 수치는 구조를 비교하기 위한 근사값이며 벤더 견적이나 실측값이 아닙니다.
 
@@ -222,7 +227,7 @@ uv run --python 3.12 --project evals pytest evals/tests -q
 ```
 ArchSim-Studio/
 ├── shared/                 # 스키마 · 7가지 구조 규칙 · 계산 엔진 · API 계약 (단일 원천)
-├── web/                    # React Flow 캔버스 · 질문 버튼 · 편집 · 승인 카드
+├── web/                    # 대문 · React Flow 캔버스 · 질문 버튼 · 편집 · 승인 카드
 ├── worker/                 # Hono API · Gemini 호출 · 근거 검색 · 캐시
 ├── harness/                # 진단부터 승인 · 롤백까지의 상태 머신
 ├── mcp/                    # Remote MCP 서버와 도구 4개
@@ -240,7 +245,8 @@ ArchSim-Studio/
 - [x] **Step 4**: 교차 감사 13건 검토, 심각도 높음 2건을 포함한 주요 항목 수정
 - [x] **Step 5**: 실제 Gemini 연결 · 구조 생성과 개선안 승인 흐름 확인
 - [x] **Step 6**: 질문 버튼 · 직접 편집 · 링크 공유 · 설계도 디자인으로 UX 개편
-- [ ] **Step 7**: 실제 Gemini 출력 품질 평가 통과 · iPad Safari 실기기 확인
+- [x] **Step 7**: 대문 추가 · 역할별 다섯 칸 배치로 스튜디오 재설계
+- [ ] **Step 8**: 실제 Gemini 출력 품질 평가 통과 · iPad Safari 실기기 확인
 
 ## 💡 만들면서 고민한 것
 
