@@ -4,6 +4,9 @@ import { PRESET_IDS, PRESETS } from '@shared/dsl';
 import { simulate } from '@shared/simulator';
 import type { HarnessRun } from '@shared/api/contracts';
 import { describe, expect, it } from 'vitest';
+import { render } from '@testing-library/react';
+import { edgePath } from '../components/FlowEdge';
+import { FlowPath } from '../components/FlowPath';
 import { computeHarnessStepper } from '../lib/harnessStepper';
 import {
   buildFlowGraph,
@@ -17,24 +20,14 @@ import {
   createFlowGraphBuilder,
   constrainViewportToNodes,
   countVisibleNodes,
-  DAGRE_NODESEP_LR,
-  DAGRE_NODESEP_TB,
-  DAGRE_RANKSEP_LR,
-  DAGRE_RANKSEP_TB,
   focusNodeInViewport,
   getFitViewInsets,
   getZoomTier,
-  NODE_HEIGHT,
-  NODE_WIDTH,
 } from '../lib/layout';
+import { CARD_H, CARD_W, computeLaneLayout } from '../lib/lanes';
 
-describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
-  it('enforces dagre ranksep >= 70 and nodesep >= 80 with zero node overlaps across all 3 presets in LR and TB', () => {
-    expect(DAGRE_RANKSEP_LR).toBeGreaterThanOrEqual(70);
-    expect(DAGRE_RANKSEP_TB).toBeGreaterThanOrEqual(70);
-    expect(DAGRE_NODESEP_LR).toBeGreaterThanOrEqual(80);
-    expect(DAGRE_NODESEP_TB).toBeGreaterThanOrEqual(80);
-
+describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
+  it('places every preset in lanes with zero overlaps and 40px horizontal gaps in LR and TB', () => {
     for (const dir of ['LR', 'TB'] as const) {
       for (const id of PRESET_IDS) {
         const preset = PRESETS[id];
@@ -54,9 +47,11 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
           for (let j = i + 1; j < nodes.length; j++) {
             const a = positions[nodes[i]!.id]!;
             const b = positions[nodes[j]!.id]!;
-            const overlapX = Math.min(a.x + NODE_WIDTH, b.x + NODE_WIDTH) - Math.max(a.x, b.x);
-            const overlapY = Math.min(a.y + NODE_HEIGHT, b.y + NODE_HEIGHT) - Math.max(a.y, b.y);
+            const overlapX = Math.min(a.x + CARD_W, b.x + CARD_W) - Math.max(a.x, b.x);
+            const overlapY = Math.min(a.y + CARD_H, b.y + CARD_H) - Math.max(a.y, b.y);
             expect(overlapX > 0 && overlapY > 0).toBe(false);
+            // 같은 줄에 나란한 카드는 40px 이상 떨어진다
+            if (overlapY > 0) expect(-overlapX).toBeGreaterThanOrEqual(40);
           }
         }
 
@@ -142,8 +137,8 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
     for (const p of Object.values(positions)) {
       expect(tx0).toBeLessThan(p.x);
       expect(ty0).toBeLessThan(p.y);
-      expect(tx1).toBeGreaterThan(p.x + NODE_WIDTH);
-      expect(ty1).toBeGreaterThan(p.y + NODE_HEIGHT);
+      expect(tx1).toBeGreaterThan(p.x + CARD_W);
+      expect(ty1).toBeGreaterThan(p.y + CARD_H);
     }
 
     const { nodes } = buildFlowGraph({
@@ -168,7 +163,7 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
       { name: '390x844', w: 390, h: 610, dir: 'TB' as const },
       { name: '360x740', w: 360, h: 515, dir: 'TB' as const },
     ];
-    const fontForTier = { 'compact-lg': 32, 'compact-md': 24, detailed: 14 } as const;
+    const fontForTier = { 'compact-lg': 32, 'compact-md': 20, detailed: 13 } as const;
 
     for (const c of canvases) {
       for (const presetId of PRESET_IDS) {
@@ -181,9 +176,9 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
         // Every single node must be fully inside [0..w] x [0..h]
         for (const p of Object.values(positions)) {
           const left = p.x * vp.zoom + vp.x;
-          const right = (p.x + NODE_WIDTH) * vp.zoom + vp.x;
+          const right = (p.x + CARD_W) * vp.zoom + vp.x;
           const top = p.y * vp.zoom + vp.y;
-          const bottom = (p.y + NODE_HEIGHT) * vp.zoom + vp.y;
+          const bottom = (p.y + CARD_H) * vp.zoom + vp.y;
           expect(left).toBeGreaterThanOrEqual(0);
           expect(right).toBeLessThanOrEqual(c.w + 1);
           expect(top).toBeGreaterThanOrEqual(0);
@@ -192,8 +187,56 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
 
         const tier = getZoomTier(vp.zoom);
         expect(fontForTier[tier] * vp.zoom).toBeGreaterThanOrEqual(11);
-        expect(NODE_HEIGHT * vp.zoom).toBeGreaterThanOrEqual(32);
+        expect(CARD_H * vp.zoom).toBeGreaterThanOrEqual(32);
       }
+    }
+  });
+
+  it('keeps names at 11px or more at every zoom', () => {
+    const fontForTier = { 'compact-lg': 32, 'compact-md': 20, detailed: 13 } as const;
+    for (let z = CANVAS_MIN_ZOOM; z <= CANVAS_MAX_ZOOM; z += 0.005) {
+      expect(fontForTier[getZoomTier(z)] * z).toBeGreaterThanOrEqual(11);
+    }
+  });
+
+  it('fits the lane titles too, so the first card starts below the title row', () => {
+    const spec = PRESETS['commerce-500k'].spec;
+    const layout = computeLaneLayout(spec, 'LR');
+    const vp = computeFitViewport({ positions: layout.positions, canvasWidth: 1023, canvasHeight: 792, layout });
+    // 다섯 칸이 폭을 꽉 채우고, 첫 카드 위로 칸 제목 줄이 남는다
+    expect(layout.width * vp.zoom).toBeGreaterThan(1020);
+    expect(Math.min(...Object.values(layout.positions).map((p) => p.y)) * vp.zoom + vp.y).toBeGreaterThanOrEqual(80);
+  });
+
+  it('draws sync wires with a beam, async wires without one, and marks the critical path', () => {
+    const { spec, workload } = PRESETS['commerce-500k'];
+    const draw = (id: string, killed: string[] = []) => {
+      const edge = buildFlowGraph({ spec, simResult: simulate(spec, workload, { killed }), positions: {}, selectedNodeId: null, onToggleKill: () => {}, onSelect: () => {} }).edges.find((e) => e.id === id)!;
+      const { container } = render(<svg><FlowPath flow={edge.data!.flow} d="M0 0L100 0" length={100} middle={{ x: 50, y: 0 }} /></svg>);
+      const g = container.querySelector('.flow')!;
+      return { ...(g as unknown as HTMLElement).dataset, beam: g.querySelector('.flow-go') !== null, back: g.querySelector('.flow-back') !== null, cross: g.querySelector('.flow-x') !== null };
+    };
+    expect(draw('client-cdn')).toEqual({ kind: 'sync', state: 'flow', critical: 'true', beam: true, back: true, cross: false });
+    expect(draw('order-api-order-mq')).toEqual({ kind: 'async', state: 'flow', critical: 'false', beam: false, back: false, cross: false });
+    expect(draw('order-api-order-db', ['order-db'])).toEqual({ kind: 'sync', state: 'cut', critical: 'false', beam: false, back: false, cross: true });
+  });
+
+  it('limits each card to its own lane for mouse and keyboard moves', () => {
+    const spec = PRESETS['commerce-500k'].spec;
+    const layout = computeLaneLayout(spec, 'LR');
+    const { nodes } = buildFlowGraph({ spec, simResult: simulate(spec, PRESETS['commerce-500k'].workload), positions: layout.positions, selectedNodeId: null, onToggleKill: () => {}, onSelect: () => {} });
+    const [[x0], [x1]] = nodes.find((n) => n.id === 'order-db')!.extent as [[number, number], [number, number]];
+    const lane = layout.lanes[4]!;
+    expect(x0).toBeGreaterThanOrEqual(lane.start);
+    expect(x1).toBeLessThanOrEqual(lane.start + lane.size);
+  });
+
+  it('draws one-bend wires without doubling back, even when a card sits at its lane border', () => {
+    const at = (d: string) => [...d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((m) => Number(m[1]));
+    for (const x of [0, 40, 48]) {
+      const d = edgePath({ points: [{ x, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 60 }, { x: 58, y: 60 }], bend: 50 }, true);
+      const xs = at(d);
+      expect(xs).toEqual([...xs].sort((a, b) => a - b));
     }
   });
 
@@ -265,9 +308,9 @@ describe('dagre layout, contextual zoom & per-frame viewport bounds', () => {
     const insets = getFitViewInsets(narrowedW, narrowedH);
 
     const left = dbPos.x * focused.zoom + focused.x;
-    const right = (dbPos.x + NODE_WIDTH) * focused.zoom + focused.x;
+    const right = (dbPos.x + CARD_W) * focused.zoom + focused.x;
     const top = dbPos.y * focused.zoom + focused.y;
-    const bottom = (dbPos.y + NODE_HEIGHT) * focused.zoom + focused.y;
+    const bottom = (dbPos.y + CARD_H) * focused.zoom + focused.y;
 
     expect(left).toBeGreaterThanOrEqual(insets.left - 1);
     expect(right).toBeLessThanOrEqual(narrowedW - insets.right + 1);
@@ -347,7 +390,7 @@ describe('drag stability', () => {
 
   it('always declares measured size so React Flow never hides a node mid-drag', () => {
     for (const n of buildFlowGraph(base).nodes) {
-      expect(n.measured).toEqual({ width: NODE_WIDTH, height: NODE_HEIGHT });
+      expect(n.measured).toEqual({ width: CARD_W, height: CARD_H });
     }
   });
 

@@ -1,7 +1,5 @@
-import { type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
-  Background,
-  BackgroundVariant,
   type Connection,
   type CoordinateExtent,
   type Edge,
@@ -10,15 +8,17 @@ import {
   type OnNodesChange,
   ReactFlow,
   ReactFlowProvider,
-  SmoothStepEdge,
   useOptionsStore,
   type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './canvas.css';
 import type { ArchSpec } from '@shared/dsl';
 import type { SimResult } from '@shared/simulator';
 import { canLink } from '../lib/edit';
+import { computeLaneLayout, type Point } from '../lib/lanes';
 import {
+  type ArchFlowEdge,
   type ArchFlowNode,
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
@@ -33,6 +33,9 @@ import {
   type LayoutPosition,
 } from '../lib/layout';
 import { ArchNodeCard } from './ArchNodeCard';
+import { CanvasSceneContext, createCanvasScene } from './canvasScene';
+import { FlowEdge } from './FlowEdge';
+import { LaneBackdrop } from './LaneBackdrop';
 
 /** 캔버스 아래 줄의 확대, 축소, 화면 맞춤이 부르는 동작 */
 export interface ArchCanvasHandle {
@@ -65,11 +68,19 @@ const nodeTypes: NodeTypes = {
 };
 
 const edgeTypes: EdgeTypes = {
-  smoothstep: SmoothStepEdge,
+  flow: FlowEdge,
 };
 
 const proOptions = { hideAttribution: true };
-const connectionLineStyle = { stroke: 'var(--color-solid)', strokeWidth: 3 };
+const connectionLineStyle = { stroke: 'var(--color-solid)', strokeWidth: 2 };
+const ORIGIN: Point = { x: 0, y: 0 };
+const ariaLabelConfig = {
+  'node.a11yDescription.default': 'Enter나 Space로 고르고, 고른 뒤 방향키로 옮깁니다.',
+  'node.a11yDescription.ariaLiveMessage': () => '부품을 옮겼습니다.',
+};
+
+const nodeIdAt = (el: EventTarget | null): string | null =>
+  (el instanceof Element && el.closest<HTMLElement>('.react-flow__node')?.dataset.id) || null;
 
 const selectPanZoom = (s: { panZoom: { syncViewport: (vp: Viewport) => void } | null }) => s.panZoom;
 
@@ -86,14 +97,22 @@ function ArchCanvasInner({
   onUpdateNodePosition,
   onDirectionChange,
   onConnectNodes,
+  waveDelays,
+  flashNodeIds,
 }: ArchCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panZoom = useOptionsStore(selectPanZoom);
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
+  const layout = useMemo(() => computeLaneLayout(spec, layoutDirection), [spec, layoutDirection]);
+  // 화면 맞춤 때 캔버스 왼쪽 위 모서리의 좌표. 칸 제목을 그 자리에 붙인다.
+  const [origin, setOrigin] = useState<Point>(ORIGIN);
 
-  const latestRef = useRef({ positions, canvasSize, selectedNodeId, viewport, panZoom });
-  latestRef.current = { positions, canvasSize, selectedNodeId, viewport, panZoom };
+  const [scene] = useState(() => createCanvasScene({ spec, layout, positions }));
+  scene.current = { spec, layout, positions };
+
+  const latestRef = useRef({ layout, positions, canvasSize, selectedNodeId, viewport, panZoom });
+  latestRef.current = { layout, positions, canvasSize, selectedNodeId, viewport, panZoom };
 
   // True while a node drag, pan, pinch or wheel gesture is running. Kept in a ref so that
   // starting or ending a gesture does not itself re-render the canvas.
@@ -148,8 +167,10 @@ function ArchCanvasInner({
         direction: layoutDirection,
         onToggleKill,
         onSelect: onSelectNode,
+        waveDelays,
+        flashNodeIds,
       }),
-    [buildGraph, spec, simResult, positions, selectedNodeId, layoutDirection, onToggleKill, onSelectNode],
+    [buildGraph, spec, simResult, positions, selectedNodeId, layoutDirection, onToggleKill, onSelectNode, waveDelays, flashNodeIds],
   );
 
   const [translateExtent, setTranslateExtent] = useState<CoordinateExtent>(() => computeTranslateExtent(positions));
@@ -165,6 +186,49 @@ function ArchCanvasInner({
 
   useEffect(refreshTranslateExtent, [positions, canvasSize, viewport, refreshTranslateExtent]);
 
+  // 끄는 동안에는 끄는 부품의 선만 따라온다. 나머지 선은 멈춘 뒤 새 자리에 맞춰 다시 잇는다.
+  useEffect(() => {
+    if (!interactingRef.current) scene.reroute();
+  }, [scene, spec, positions, layoutDirection]);
+
+  // 올린 부품, 키보드 초점, 고른 부품 순서로 이어진 것만 남긴다.
+  const hoverRef = useRef<string | null>(null);
+  const focusRef = useRef<string | null>(null);
+  const syncFocus = useCallback(() => {
+    if (interactingRef.current) return;
+    scene.focus(hoverRef.current ?? focusRef.current ?? latestRef.current.selectedNodeId);
+  }, [scene]);
+  useEffect(syncFocus, [spec, selectedNodeId, syncFocus]);
+
+  const setHover = (id: string | null) => {
+    if (id === hoverRef.current) return;
+    hoverRef.current = id;
+    syncFocus();
+  };
+  const handleFocusChange = (next: EventTarget | null) => {
+    focusRef.current = next instanceof Element && next.matches(':focus-visible') ? nodeIdAt(next) : null;
+    syncFocus();
+  };
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (!(e.target instanceof Element) || !e.target.matches('.react-flow__node')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelectNode(nodeIdAt(e.target));
+    } else if (e.key === 'Escape' && selectedNodeId) {
+      onSelectNode(null);
+    }
+  };
+
+  useEffect(() => {
+    const update = () => {
+      if (document.hidden) containerRef.current?.setAttribute('data-page-hidden', 'true');
+      else containerRef.current?.removeAttribute('data-page-hidden');
+    };
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+
   const startInteraction = useCallback(() => {
     interactingRef.current = true;
     containerRef.current?.setAttribute('data-interacting', 'true');
@@ -175,19 +239,23 @@ function ArchCanvasInner({
     containerRef.current?.removeAttribute('data-interacting');
     refreshTranslateExtent();
     measureRef.current?.();
-  }, [refreshTranslateExtent]);
+    scene.reroute();
+    syncFocus();
+  }, [refreshTranslateExtent, scene, syncFocus]);
+
+  const fitViewport = useCallback((): Viewport => {
+    const { layout: curLayout, positions: curPos, canvasSize: curSize } = latestRef.current;
+    const fitted = computeFitViewport({ positions: curPos, canvasWidth: curSize.width, canvasHeight: curSize.height, layout: curLayout });
+    const safe = constrainViewportToNodes(fitted, curPos, curSize.width, curSize.height);
+    const corner = { x: -safe.x / safe.zoom, y: -safe.y / safe.zoom };
+    setOrigin((prev) => (prev.x === corner.x && prev.y === corner.y ? prev : corner));
+    return safe;
+  }, []);
 
   const applyFittedViewport = useCallback(() => {
-    const { positions: curPos, canvasSize: curSize } = latestRef.current;
-    if (curSize.width <= 0 || curSize.height <= 0) return;
-    const fitted = computeFitViewport({
-      positions: curPos,
-      canvasWidth: curSize.width,
-      canvasHeight: curSize.height,
-    });
-    const safe = constrainViewportToNodes(fitted, curPos, curSize.width, curSize.height);
-    setViewport(safe);
-  }, []);
+    const { width, height } = latestRef.current.canvasSize;
+    if (width > 0 && height > 0) setViewport(fitViewport());
+  }, [fitViewport]);
 
   // The only automatic fit. Runs on graph switch (layoutVersion), layout direction change, or a
   // settled canvas resize; positions are read from a ref so dragging can never trigger it.
@@ -216,12 +284,7 @@ function ArchCanvasInner({
       return;
     }
 
-    const fitted = computeFitViewport({
-      positions: curPos,
-      canvasWidth: canvasSize.width,
-      canvasHeight: canvasSize.height,
-    });
-    const baseVp = constrainViewportToNodes(fitted, curPos, canvasSize.width, canvasSize.height);
+    const baseVp = fitViewport();
     if (selId && curPos[selId]) {
       setViewport(
         focusNodeInViewport({
@@ -235,7 +298,7 @@ function ArchCanvasInner({
       return;
     }
     setViewport(baseVp);
-  }, [layoutVersion, canvasSize, layoutDirection]);
+  }, [layoutVersion, canvasSize, layoutDirection, fitViewport]);
 
   // Also ensure a newly selected node is visible if drawer is already docked open.
   useEffect(() => {
@@ -327,40 +390,49 @@ function ArchCanvasInner({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full min-h-0 min-w-0 overflow-hidden bg-sheet"
+      className="arch-canvas relative h-full w-full min-h-0 min-w-0 overflow-hidden bg-bg"
+      style={{ '--inv': Math.max(1, Math.round(100 / viewport.zoom) / 100) } as CSSProperties}
       data-testid="arch-canvas"
       data-layout-direction={layoutDirection}
+      onPointerOver={(e: PointerEvent) => e.pointerType === 'mouse' && setHover(nodeIdAt(e.target))}
+      onPointerLeave={() => setHover(null)}
+      onFocus={(e) => handleFocusChange(e.target)}
+      onBlur={(e) => handleFocusChange(e.relatedTarget)}
+      onKeyDown={handleKeyDown}
     >
-      <ReactFlow<ArchFlowNode>
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        viewport={viewport}
-        onViewportChange={handleViewportChange}
-        onNodesChange={handleNodesChange}
-        onNodeDragStart={startInteraction}
-        onNodeDragStop={endInteraction}
-        onMoveStart={startInteraction}
-        onMoveEnd={endInteraction}
-        onNodeClick={(_event, node) => onSelectNode(node.id)}
-        onPaneClick={() => onSelectNode(null)}
-        onlyRenderVisibleElements={false}
-        minZoom={CANVAS_MIN_ZOOM}
-        maxZoom={CANVAS_MAX_ZOOM}
-        translateExtent={translateExtent}
-        nodesConnectable
-        isValidConnection={isValidConnection}
-        onConnect={(c) => onConnectNodes(c.source, c.target)}
-        connectionLineStyle={connectionLineStyle}
-        connectionRadius={36}
-        deleteKeyCode={null}
-        elementsSelectable
-        proOptions={proOptions}
-        className="dark"
-      >
-        <Background variant={BackgroundVariant.Lines} gap={32} color="var(--color-line)" bgColor="var(--color-bg)" />
-      </ReactFlow>
+      <CanvasSceneContext value={scene}>
+        <ReactFlow<ArchFlowNode, ArchFlowEdge>
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          viewport={viewport}
+          onViewportChange={handleViewportChange}
+          onNodesChange={handleNodesChange}
+          onNodeDragStart={startInteraction}
+          onNodeDragStop={endInteraction}
+          onMoveStart={startInteraction}
+          onMoveEnd={endInteraction}
+          onPaneClick={() => onSelectNode(null)}
+          onlyRenderVisibleElements={false}
+          minZoom={CANVAS_MIN_ZOOM}
+          maxZoom={CANVAS_MAX_ZOOM}
+          translateExtent={translateExtent}
+          nodesConnectable
+          edgesFocusable={false}
+          isValidConnection={isValidConnection}
+          onConnect={(c) => onConnectNodes(c.source, c.target)}
+          connectionLineStyle={connectionLineStyle}
+          connectionRadius={36}
+          deleteKeyCode={null}
+          elementsSelectable
+          ariaLabelConfig={ariaLabelConfig}
+          proOptions={proOptions}
+          className="dark"
+        >
+          <LaneBackdrop layout={layout} origin={origin} zoom={viewport.zoom} />
+        </ReactFlow>
+      </CanvasSceneContext>
     </div>
   );
 }
