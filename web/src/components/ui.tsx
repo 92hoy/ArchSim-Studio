@@ -1,5 +1,5 @@
-import { type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, ExternalLink, Loader2, type LucideIcon, TriangleAlert, X } from 'lucide-react';
+import { type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode, type Ref, useId } from 'react';
+import { Check, ExternalLink, Loader2, type LucideIcon, TriangleAlert, X } from 'lucide-react';
 import type { AppAction } from '../lib/actions';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import { useSheetDrag } from '../lib/useSheetDrag';
@@ -80,81 +80,6 @@ export function ActionRow({ action, role, onDone, highlighted }: { action: AppAc
     >
       {body}
     </button>
-  );
-}
-
-export interface MenuSection {
-  title?: string;
-  actions: AppAction[];
-}
-
-export function Menu({ label, icon: Icon, sections, testId, triggerClassName = '', tip }: { label: string; icon?: LucideIcon; sections: MenuSection[]; testId: string; triggerClassName?: string; tip?: string }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const menuId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const items = () => [...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
-    items()[0]?.focus();
-    const onPointer = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Tab') {
-        setOpen(false);
-        if (e.key === 'Escape') triggerRef.current?.focus();
-        return;
-      }
-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-      e.preventDefault();
-      const list = items();
-      const at = list.indexOf(document.activeElement as HTMLElement);
-      const next = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : (at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
-      list[next]?.focus();
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const trigger = (
-    <button
-      ref={triggerRef}
-      type="button"
-      data-testid={testId}
-      aria-haspopup="menu"
-      aria-expanded={open}
-      aria-controls={open ? menuId : undefined}
-      onClick={() => setOpen((v) => !v)}
-      className={`inline-flex h-10 min-w-0 items-center gap-1.5 rounded-btn border border-line bg-btn px-2.5 text-sm font-semibold text-fg hover:border-line-strong hover:bg-btn-hover aria-expanded:bg-btn-hover ${triggerClassName}`}
-    >
-      {Icon && <Icon className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />}
-      <span className="truncate">{label}</span>
-      <ChevronDown className={`h-4 w-4 shrink-0 text-mute ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-    </button>
-  );
-
-  return (
-    <div ref={rootRef} className="relative min-w-0">
-      {tip ? <Tip text={tip}>{trigger}</Tip> : trigger}
-      {open && (
-        <div id={menuId} role="menu" aria-label={label} className="absolute left-0 top-full z-50 mt-1.5 max-h-[72dvh] w-[min(310px,calc(100vw-64px))] overflow-y-auto fly-enter rounded-[10px] border border-line-strong bg-card p-1.5 shadow-2xl">
-          {sections.map((section, i) => (
-            <div key={section.title ?? i} role="group" aria-label={section.title} className={i > 0 ? 'mt-1.5 border-t border-line pt-1.5' : ''}>
-              {section.title && <div className="px-3 pb-1 pt-1.5 text-2xs text-mute">{section.title}</div>}
-              {section.actions.map((a) => (
-                <ActionRow key={a.id} action={a} role="menuitem" onDone={() => setOpen(false)} />
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 

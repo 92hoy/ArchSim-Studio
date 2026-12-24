@@ -203,7 +203,6 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
   });
 
   it('shows KRR Pulse deep broker simulator link OUTSIDE accordion across desktop, tablet, and mobile viewports', async () => {
-    const user = userEvent.setup();
 
     for (const width of [1440, 820, 390]) {
       setViewportWidth(width);

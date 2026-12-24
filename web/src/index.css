@@ -6,6 +6,8 @@
  * 면은 bg < rail < panel < card < btn 순서로 밝아진다. 역할 색(lane-*)과 상태 색(ok, warn, bad)만 색을 띤다.
  */
 @theme {
+  /* 기본 팔레트를 끈다. 아래 이름만 색이 된다. */
+  --color-*: initial;
   --font-sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   --text-2xs: 0.75rem;
   --text-2xs--line-height: 1.45;
@@ -49,17 +51,6 @@
   --color-beam: #ffffff;
   --color-beam-back: #7d828d;
   --color-meter: #343943;
-
-  /* 옛 이름. 화면 교체가 끝나면 지운다. */
-  --color-sheet: var(--color-bg);
-  --color-page: var(--color-bg);
-  --color-chrome: var(--color-rail);
-  --color-raised: var(--color-btn);
-  --color-paper: var(--color-solid);
-  --color-ink: var(--color-on-solid);
-  --color-chalk: var(--color-solid);
-  --color-chalk-soft: var(--color-solid-hover);
-  --color-pencil: var(--color-bad-fg);
 }
 
 @layer base {
@@ -176,8 +167,8 @@
 .node-card[data-status="warm"] { border-color: var(--color-warn); }
 .node-card[data-status="warm"] :is(.node-led, .node-meter i[data-on]) { background: var(--color-warn); }
 .node-card[data-status="warm"] .node-value { color: var(--color-warn-fg); }
-.node-card:is([data-status="hot"], [data-status="down"]) { border-color: var(--color-bad); background: color-mix(in srgb, var(--color-bad) 10%, var(--color-card)); }
-.node-card:is([data-status="hot"], [data-status="down"]) .node-head { background: color-mix(in srgb, var(--color-bad) 21%, var(--color-card)); }
+.node-card:is([data-status="hot"], [data-status="down"]) { border-color: var(--color-bad); background: #2a191b; }
+.node-card:is([data-status="hot"], [data-status="down"]) .node-head { background: #3b1d1f; }
 .node-card:is([data-status="hot"], [data-status="down"]) .node-value { color: var(--color-bad-fg); }
 .node-card:is([data-status="hot"], [data-status="down"]) .node-led { background: var(--color-bad); animation: led 1.5s ease-in-out infinite; }
 .node-card[data-status="hot"] .node-meter i[data-on] { background: var(--color-bad); }

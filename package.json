@@ -16,7 +16,6 @@
     "seed:vectorize": "tsx scripts/seed-vectorize.ts"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.5",
     "@xyflow/react": "^13.1.0",
     "hono": "^5.0.5",
     "lucide-react": "^1.95.0",

@@ -13,7 +13,6 @@ import {
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
   chooseLayoutDirection,
-  computeDagreLayout,
   computeFitViewport,
   computeStableTranslateExtent,
   computeTranslateExtent,
@@ -24,14 +23,14 @@ import {
   getFitViewInsets,
   getZoomTier,
 } from '../lib/layout';
-import { CARD_H, CARD_W, computeLaneLayout } from '../lib/lanes';
+import { CARD_H, CARD_W, computeLaneLayout, computeLanePositions } from '../lib/lanes';
 
 describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
   it('places every preset in lanes with zero overlaps and 40px horizontal gaps in LR and TB', () => {
     for (const dir of ['LR', 'TB'] as const) {
       for (const id of PRESET_IDS) {
         const preset = PRESETS[id];
-        const positions = computeDagreLayout(preset.spec, dir);
+        const positions = computeLanePositions(preset.spec, dir);
 
         expect(Object.keys(positions)).toHaveLength(preset.spec.nodes.length);
         for (const n of preset.spec.nodes) {
@@ -69,7 +68,7 @@ describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
   it('styles sync edges as solid, async edges as dashed+animated, and highlights critical path', () => {
     const preset = PRESETS['commerce-500k'];
     const simResult = simulate(preset.spec, preset.workload);
-    const positions = computeDagreLayout(preset.spec, 'LR');
+    const positions = computeLanePositions(preset.spec, 'LR');
 
     const { nodes, edges } = buildFlowGraph({
       spec: preset.spec,
@@ -99,7 +98,7 @@ describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
   it('marks broken sync edges and cascade-down nodes when a critical DB node is killed', () => {
     const preset = PRESETS['commerce-500k'];
     const simResult = simulate(preset.spec, preset.workload, { killed: ['order-db'] });
-    const positions = computeDagreLayout(preset.spec, 'LR');
+    const positions = computeLanePositions(preset.spec, 'LR');
 
     const { nodes, edges } = buildFlowGraph({
       spec: preset.spec,
@@ -131,7 +130,7 @@ describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
 
   it('computes TB layout with Top/Bottom handles and padded translateExtent', () => {
     const preset = PRESETS['commerce-500k'];
-    const positions = computeDagreLayout(preset.spec, 'TB');
+    const positions = computeLanePositions(preset.spec, 'TB');
     const [[tx0, ty0], [tx1, ty1]] = computeTranslateExtent(positions);
 
     for (const p of Object.values(positions)) {
@@ -168,7 +167,7 @@ describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
     for (const c of canvases) {
       for (const presetId of PRESET_IDS) {
         const spec = PRESETS[presetId].spec;
-        const positions = computeDagreLayout(spec, c.dir);
+        const positions = computeLanePositions(spec, c.dir);
         const vp = computeFitViewport({ positions, canvasWidth: c.w, canvasHeight: c.h });
         expect(vp.zoom).toBeGreaterThanOrEqual(CANVAS_MIN_ZOOM);
         expect(vp.zoom).toBeLessThanOrEqual(CANVAS_MAX_ZOOM);
@@ -256,7 +255,7 @@ describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
 
     for (const c of canvases) {
       for (const presetId of PRESET_IDS) {
-        const positions = computeDagreLayout(PRESETS[presetId].spec, c.dir);
+        const positions = computeLanePositions(PRESETS[presetId].spec, c.dir);
         const fitVp = computeFitViewport({ positions, canvasWidth: c.w, canvasHeight: c.h });
         const zooms = [CANVAS_MIN_ZOOM, fitVp.zoom, CANVAS_MAX_ZOOM];
 
@@ -291,7 +290,7 @@ describe('lane layout, contextual zoom & per-frame viewport bounds', () => {
   });
 
   it('refocuses a selected node back inside the canvas when opening a docked drawer narrows canvas width', () => {
-    const positions = computeDagreLayout(PRESETS['commerce-500k'].spec, 'LR');
+    const positions = computeLanePositions(PRESETS['commerce-500k'].spec, 'LR');
     const wideFit = computeFitViewport({ positions, canvasWidth: 1440, canvasHeight: 742 });
     const dbPos = positions['order-db']!;
 
@@ -384,7 +383,7 @@ describe('harness 4-stage stepper semantics', () => {
 describe('drag stability', () => {
   const spec = PRESETS[PRESET_IDS[0]!].spec;
   const simResult = simulate(spec, PRESETS[PRESET_IDS[0]!].workload, { killed: [] });
-  const positions = computeDagreLayout(spec, 'LR');
+  const positions = computeLanePositions(spec, 'LR');
   const noop = () => {};
   const base = { spec, simResult, positions, selectedNodeId: null, direction: 'LR' as const, onToggleKill: noop, onSelect: noop };
 

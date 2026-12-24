@@ -4,7 +4,7 @@ import type { ArchNode, ArchSpec, NodeType } from '@shared/dsl';
 import type { NodeMetrics, SimResult } from '@shared/simulator';
 import { nodeSummary } from '../components/NodeCardView';
 import { type EdgeFlow, edgeFlows } from './flow';
-import { CARD_H, CARD_W, clampToLane, computeLaneLayout, computeLanePositions, type LaneLayout, type LaneTone, NODE_TONE } from './lanes';
+import { CARD_H, CARD_W, clampToLane, computeLaneLayout, type LaneLayout } from './lanes';
 
 export type LayoutDirection = 'LR' | 'TB';
 
@@ -20,22 +20,6 @@ export interface ViewportInsets {
   bottom: number;
   left: number;
 }
-
-export interface NodeVisualStyle {
-  /** 역할 색을 채운 아이콘 바탕과 그 위의 글자색 */
-  iconBgClass: string;
-}
-
-const TONE_CLASS: Record<LaneTone, string> = {
-  in: 'bg-lane-in text-on-solid',
-  svc: 'bg-lane-svc text-on-solid',
-  store: 'bg-lane-store text-on-solid',
-  async: 'bg-lane-async text-on-solid',
-};
-
-export const NODE_STYLES = Object.fromEntries(
-  Object.entries(NODE_TONE).map(([type, tone]) => [type, { iconBgClass: TONE_CLASS[tone] }]),
-) as Record<NodeType, NodeVisualStyle>;
 
 export type ZoomTier = 'compact-lg' | 'compact-md' | 'detailed';
 
@@ -78,11 +62,6 @@ export function chooseLayoutDirection(canvasWidth: number, canvasHeight: number)
   if (canvasWidth <= 0 || canvasHeight <= 0) return 'LR';
   if (canvasWidth < 720 || canvasHeight > canvasWidth * 0.8) return 'TB';
   return 'LR';
-}
-
-/** `App.tsx`가 아직 쓰는 옛 이름. 칸 배치를 그대로 돌려준다. */
-export function computeDagreLayout(spec: ArchSpec, direction: LayoutDirection = 'LR'): Record<string, LayoutPosition> {
-  return computeLanePositions(spec, direction);
 }
 
 export interface NodeBounds {
