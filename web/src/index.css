@@ -196,6 +196,8 @@
 .node-card[data-size="md"] .node-sub { font-size: 17px; line-height: 22px; letter-spacing: -0.03em; }
 .node-card[data-size="md"] .node-meter { height: 7px; gap: 1px; margin-top: 2px; }
 .node-card[data-size="lg"] { justify-content: center; gap: 0; padding: 0 7px; }
+/* 아이콘이 없으므로 카드 전체를 역할 색으로 물들인다 */
+.node-card[data-size="lg"]:is([data-status="ok"], [data-status="warm"]) { background: color-mix(in srgb, var(--c) 20%, var(--color-card)); }
 .node-card[data-size="lg"] .node-head { margin: 0; padding: 0; background: none; }
 .node-card[data-size="lg"] .node-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 32px; line-height: 34px; letter-spacing: -0.05em; white-space: normal; word-break: break-all; text-align: center; }
 .node-card[data-size="lg"][data-alert="true"] .node-name { -webkit-line-clamp: 1; }
