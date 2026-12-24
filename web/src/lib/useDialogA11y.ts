@@ -16,6 +16,7 @@ export function useDialogA11y(open: boolean, onClose: () => void, modal = false)
     if (!open) return;
     const id = Symbol('dialog');
     openDialogs.push(id);
+    const box = containerRef.current;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const frame = window.requestAnimationFrame(() => {
@@ -49,7 +50,10 @@ export function useDialogA11y(open: boolean, onClose: () => void, modal = false)
       window.cancelAnimationFrame(frame);
       window.removeEventListener('keydown', onKeyDown);
       openDialogs.splice(openDialogs.indexOf(id), 1);
-      if (previousFocus?.isConnected) previousFocus.focus();
+      // 바깥의 다른 버튼을 눌러 닫혔으면 그 초점을 뺏지 않는다.
+      const now = document.activeElement;
+      if (now && now !== document.body && now.isConnected && !box?.contains(now)) return;
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [open, modal]);
 

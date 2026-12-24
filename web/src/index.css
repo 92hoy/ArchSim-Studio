@@ -1,47 +1,59 @@
 @import "tailwindcss";
-@import "@xyflow/react/dist/style.css";
-@import "@fontsource/ibm-plex-sans-kr/400.css";
-@import "@fontsource/ibm-plex-sans-kr/700.css";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 /*
- * 설계도(청사진) 테마.
- * 바탕은 청사진 파랑, 부품은 흰 종이, 주요 동작과 핵심 경로는 분필 노랑, 고장은 빨간 연필.
+ * 관제 도구 테마. 색 값은 이 파일에만 둔다.
+ * 면은 bg < rail < panel < card < btn 순서로 밝아진다. 역할 색(lane-*)과 상태 색(ok, warn, bad)만 색을 띤다.
  */
 @theme {
-  --font-sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  /* 기본 팔레트를 끈다. 아래 이름만 색이 된다. */
+  --color-*: initial;
+  --font-sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   --text-2xs: 0.75rem;
   --text-2xs--line-height: 1.45;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
+  --radius-btn: 6px;
 
-  --color-sheet: #164078;
-  --color-page: #0b2445;
-  --color-chrome: #0e2c55;
-  --color-panel: #113463;
-  --color-raised: #184277;
-  --color-paper: #f8fbff;
-  --color-ink: #0c2646;
-  --color-chalk: #ffd54a;
-  --color-chalk-soft: #ffe48a;
-  --color-pencil: #ff7a6b;
+  --color-bg: #0b0c0f;
+  --color-rail: #101216;
+  --color-panel: #15171b;
+  --color-card: #1b1e24;
+  --color-btn: #22262d;
+  --color-btn-hover: #2c313a;
+  --color-line: #30343c;
+  --color-line-strong: #565c68;
+  --color-fg: #f0f1f3;
+  --color-mute: #a5abb6;
+  --color-dim: #5c616b;
+  /* 한 화면에 하나뿐인 주 버튼 */
+  --color-solid: #f0f1f3;
+  --color-solid-hover: #ffffff;
+  --color-on-solid: #0b0c0f;
 
-  --color-slate-50: #f8fbff;
-  --color-slate-100: #edf4fd;
-  --color-slate-200: #dae7f7;
-  --color-slate-300: #c3d6ef;
-  --color-slate-400: #a9c2e3;
-  --color-slate-500: #8eacd4;
-  --color-slate-600: #5c82b5;
-  --color-slate-700: #3a65a0;
-  --color-slate-800: #2a5089;
-  --color-slate-900: #163b6d;
-  --color-slate-950: #0b2445;
+  --color-lane-in: #a9b7cc;
+  --color-lane-svc: #6fb0ff;
+  --color-lane-store: #4cc4b0;
+  --color-lane-async: #b0a3ff;
+  --color-shade: rgb(0 0 0 / 0.7);
+  --color-card-bad: #2a191b;
+  --color-card-bad-head: #3b1d1f;
+  --color-krr: #eda765;
+  --color-krr-fg: #ffc58d;
 
-  --color-sky-100: #edf5ff;
-  --color-sky-200: #dbeaff;
-  --color-sky-300: #bfdcff;
-  --color-sky-400: #99c7ff;
-  --color-sky-500: #74aefc;
+  --color-ok: #4fae84;
+  --color-warn: #cf9a3a;
+  --color-bad: #e2504a;
+  --color-ok-fg: #6cc79d;
+  --color-warn-fg: #dfb15a;
+  --color-bad-fg: #ff7d76;
+
+  --color-wire: #5d6470;
+  --color-wire-main: #c9ccd4;
+  --color-wire-async: #9184e6;
+  --color-beam: #ffffff;
+  --color-beam-back: #7d828d;
+  --color-meter: #343943;
 }
 
 @layer base {
@@ -50,196 +62,210 @@
   }
 
   html,
-  body,
-  #root {
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+  html { scroll-behavior: smooth; }
+  body { overflow-x: clip; word-break: keep-all; overflow-wrap: break-word; }
+
+  /* 스튜디오만 창에 고정한다. 대문은 스크롤된다(Root.tsx가 data-route를 단다). */
+  html[data-route="studio"],
+  html[data-route="studio"] body,
+  html[data-route="studio"] #root {
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    margin: 0;
-    padding: 0;
     overflow: hidden;
-    background-color: #0b2445;
-    color: #edf4fd;
-    font-family: var(--font-sans);
-    -webkit-tap-highlight-color: transparent;
   }
 
-  button,
-  [role="button"],
-  input,
-  select,
-  textarea,
-  a {
-    &:focus-visible {
-      outline: 2px solid var(--color-chalk);
-      outline-offset: 2px;
-    }
-  }
+  button:not(:disabled), [role="button"], select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+  kbd { border: 1px solid var(--color-line); border-radius: 4px; padding: 1px 6px; color: var(--color-mute); font: 600 11px/1.5 var(--font-sans); }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+/* 역할 색. --c 하나로 카드, 아이콘, 칸이 모두 물든다. */
+.tone-in { --c: var(--color-lane-in); }
+.tone-svc { --c: var(--color-lane-svc); }
+.tone-store { --c: var(--color-lane-store); }
+.tone-async { --c: var(--color-lane-async); }
+.tone-krr { --c: var(--color-krr); }
 
-.safe-pb {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
+/* 역할 색으로 꽉 채운 아이콘 */
+.type-chip { display: inline-grid; flex: none; place-items: center; border-radius: 6px; background: var(--c, var(--color-mute)); color: var(--color-on-solid); }
 
-.safe-pt {
-  padding-top: env(safe-area-inset-top, 0px);
+/* 버튼 */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--color-line); border-radius: var(--radius-btn);
+  background: var(--color-btn); color: var(--color-fg);
+  font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; text-decoration: none; user-select: none;
+  transition: background-color 150ms, border-color 150ms, color 150ms, transform 80ms;
 }
+.btn:hover { border-color: var(--color-line-strong); background: var(--color-btn-hover); }
+.btn:active { transform: scale(0.98); }
+.btn:disabled, .btn[aria-disabled="true"] { cursor: default; opacity: 0.4; transform: none; }
+.btn[aria-busy="true"] { cursor: progress; opacity: 0.75; }
+.btn[data-state="done"] { border-color: var(--color-ok); color: var(--color-ok-fg); }
+.btn[data-state="failed"] { border-color: var(--color-bad); color: var(--color-bad-fg); }
+.btn svg { flex: none; width: 16px; height: 16px; }
+.btn-icon { width: 40px; padding: 0; }
+.btn-lg { min-height: 46px; padding: 0 18px; font-size: 15px; }
+.btn-primary { border-color: var(--color-solid); background: var(--color-solid); color: var(--color-on-solid); }
+.btn-primary:hover { border-color: var(--color-solid-hover); background: var(--color-solid-hover); }
+.btn-primary[data-state] { color: var(--color-on-solid); }
+.btn-ghost { border-color: transparent; background: transparent; }
+.btn-ghost:hover { border-color: transparent; }
+.btn-danger { border-color: color-mix(in srgb, var(--color-bad) 55%, var(--color-line)); background: color-mix(in srgb, var(--color-bad) 14%, var(--color-panel)); color: color-mix(in srgb, var(--color-bad-fg) 70%, var(--color-fg)); }
+.btn-danger:hover { border-color: var(--color-bad); background: color-mix(in srgb, var(--color-bad) 32%, var(--color-panel)); color: var(--color-fg); }
+.btn-revive { border-color: var(--color-ok); background: color-mix(in srgb, var(--color-ok) 18%, var(--color-panel)); color: var(--color-ok-fg); }
+.btn-revive:hover { border-color: var(--color-ok-fg); background: color-mix(in srgb, var(--color-ok) 30%, var(--color-panel)); }
+.btn-krr { border-color: color-mix(in srgb, var(--color-krr) 55%, var(--color-line)); background: color-mix(in srgb, var(--color-krr) 13%, var(--color-panel)); color: var(--color-krr-fg); }
+.btn-krr:hover { border-color: var(--color-krr); background: color-mix(in srgb, var(--color-krr) 22%, var(--color-panel)); }
 
-/* Custom dark scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* 질문 결과처럼 색 바탕의 작은 표시 */
+.badge { display: inline-flex; flex: none; align-items: center; border-radius: 5px; padding: 2px 8px; background: color-mix(in srgb, currentColor 15%, var(--color-panel)); color: var(--color-mute); font-size: 12.5px; font-weight: 600; line-height: 1.45; white-space: nowrap; }
+.badge[data-tone="good"], .fg-good { color: var(--color-ok-fg); }
+.badge[data-tone="warn"], .fg-warn { color: var(--color-warn-fg); }
+.badge[data-tone="bad"], .fg-bad { color: var(--color-bad-fg); }
+
+/* 답 영역: 판정 색 11%와 위쪽 3px 색 줄 */
+.verdict { --v: var(--color-dim); background: color-mix(in srgb, var(--v) 11%, var(--color-panel)); box-shadow: inset 0 3px 0 var(--v); }
+.verdict[data-tone="good"] { --v: var(--color-ok); }
+.verdict[data-tone="warn"] { --v: var(--color-warn); }
+.verdict[data-tone="bad"] { --v: var(--color-bad); }
+
+/* 계층 칸 */
+.lane { background: color-mix(in srgb, var(--c) 4%, var(--color-bg)); }
+.lane[data-even="true"] { background: color-mix(in srgb, var(--c) 7%, var(--color-bg)); }
+.lane-title { color: var(--c); font-size: 14px; font-weight: 650; line-height: 1.45; white-space: nowrap; }
+.lane-desc { color: var(--color-mute); font-size: 12px; line-height: 1.45; white-space: nowrap; }
+
+/* 부품 카드. 168×74 고정. --w는 상태가 번지는 지연 시간. */
+.node-card {
+  position: relative; display: flex; flex-direction: column; gap: 3px; box-sizing: border-box;
+  width: 168px; height: 74px; padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--c) 38%, var(--color-line)); border-radius: 6px;
+  background: var(--color-card); color: var(--color-fg); text-align: left;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 6px 16px rgb(0 0 0 / 0.45);
+  transition: background-color 300ms var(--w, 0ms), border-color 300ms var(--w, 0ms);
 }
+.node-head { display: flex; align-items: center; gap: 7px; margin: 0 -11px; padding: 7px 11px 6px; border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--c) 13%, var(--color-card)); transition: background-color 300ms var(--w, 0ms); }
+.node-head .type-chip { width: 24px; height: 24px; margin: -2px 0; border-radius: 5px; }
+.node-name { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.node-led { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-ok); transition: background-color 300ms var(--w, 0ms); }
+.node-sub { display: flex; justify-content: space-between; gap: 6px; color: var(--color-mute); font-size: 12px; line-height: 17px; white-space: nowrap; }
+.node-sub > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.node-value { font-weight: 600; }
+.node-meter { display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; height: 5px; margin-top: 3px; }
+.node-meter i { background: var(--color-meter); transition: background-color 150ms calc(var(--w, 0ms) + var(--i) * 12ms); }
+.node-meter i[data-on] { background: var(--c); }
+.node-card:hover, :focus-visible > .node-card { border-color: var(--c); }
+.node-card[data-status="warm"] { border-color: var(--color-warn); }
+.node-card[data-status="warm"] :is(.node-led, .node-meter i[data-on]) { background: var(--color-warn); }
+.node-card[data-status="warm"] .node-value { color: var(--color-warn-fg); }
+.node-card:is([data-status="hot"], [data-status="down"]) { border-color: var(--color-bad); background: var(--color-card-bad); }
+.node-card:is([data-status="hot"], [data-status="down"]) .node-head { background: var(--color-card-bad-head); }
+.node-card:is([data-status="hot"], [data-status="down"]) .node-value { color: var(--color-bad-fg); }
+.node-card:is([data-status="hot"], [data-status="down"]) .node-led { background: var(--color-bad); animation: led 1.5s ease-in-out infinite; }
+.node-card[data-status="hot"] .node-meter i[data-on] { background: var(--color-bad); }
+.node-card[data-status="off"] { border-style: dashed; border-color: var(--color-line-strong); background: var(--color-rail); box-shadow: none; }
+.node-card[data-status="off"] .node-head { background: none; }
+.node-card[data-status="off"] :is(.type-chip, .node-name) { opacity: 0.55; }
+.node-card[data-status="off"] .type-chip { background: var(--color-line-strong); }
+.node-card[data-status="off"] .node-led { background: var(--color-dim); }
+.node-card[data-selected="true"] { border-color: var(--color-solid-hover); box-shadow: 0 0 0 2px var(--color-solid-hover), 0 6px 16px rgb(0 0 0 / 0.45); }
+.node-card[data-flash="true"] { animation: card-flash 1.1s ease-out 1; }
+/* 멀리서도 이름이 화면에서 11px 이상으로 보이는 두 단계 */
+.node-card[data-size="md"] { padding: 0 8px; gap: 2px; }
+.node-card[data-size="md"] .node-head { margin: 0 -8px; padding: 5px 8px 4px; }
+.node-card[data-size="md"] .node-name { font-size: 20px; line-height: 25px; letter-spacing: -0.03em; }
+.node-card[data-size="md"] .node-led { width: 9px; height: 9px; }
+.node-card[data-size="md"] .node-sub { font-size: 17px; line-height: 22px; letter-spacing: -0.03em; }
+.node-card[data-size="md"] .node-meter { height: 7px; gap: 1px; margin-top: 2px; }
+.node-card[data-size="lg"] { justify-content: center; gap: 0; padding: 0 7px; }
+/* 아이콘이 없으므로 카드 전체를 역할 색으로 물들인다 */
+.node-card[data-size="lg"]:is([data-status="ok"], [data-status="warm"]) { background: color-mix(in srgb, var(--c) 20%, var(--color-card)); }
+.node-card[data-size="lg"] .node-head { margin: 0; padding: 0; background: none; }
+.node-card[data-size="lg"] .node-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 32px; line-height: 34px; letter-spacing: -0.05em; white-space: normal; word-break: break-all; text-align: center; }
+.node-card[data-size="lg"][data-alert="true"] .node-name { -webkit-line-clamp: 1; }
+.node-card[data-size="lg"] .node-sub { justify-content: center; font-size: 32px; line-height: 34px; letter-spacing: -0.05em; }
+.krr-link { display: inline-flex; align-items: center; gap: 5px; color: var(--color-krr); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; text-decoration: none; }
+.krr-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.krr-link svg { width: 12px; height: 12px; }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+/* 직접 이어지지 않은 것은 흐리게 */
+.faded { opacity: 0.28; }
+.fade-target { transition: opacity 200ms; }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
-  border-radius: 999px;
-}
+/* 선. --n 길이, --t 한 바퀴, --o 출발 시점 */
+.flow path { fill: none; }
+.flow-line { stroke: var(--color-wire); stroke-width: 1.5; transition: stroke 300ms var(--w, 0ms); }
+.flow[data-critical="true"] .flow-line { stroke: var(--color-wire-main); stroke-width: 2.25; }
+.flow[data-kind="async"] .flow-line { stroke: var(--color-wire-async); stroke-dasharray: 5 5; animation: flow-march var(--t) linear infinite; }
+.flow-go, .flow-back { stroke-width: 2.5; stroke-dasharray: 26 calc(var(--n) * 1px + 60px); }
+.flow-go { stroke: var(--color-beam); animation: flow-go var(--t) linear infinite var(--o); }
+.flow-back { stroke: var(--color-beam-back); animation: flow-back var(--t) linear infinite var(--o); }
+.flow[data-state="jam"] .flow-line { stroke: color-mix(in srgb, var(--color-bad) 55%, var(--color-bg)); }
+.flow[data-state="jam"] .flow-go { stroke: var(--color-bad-fg); animation-name: flow-jam; }
+.flow[data-state="cut"] .flow-line { stroke: var(--color-bad); stroke-dasharray: 3 5; animation: none; }
+.flow-x { stroke: var(--color-bad-fg); stroke-width: 2; animation: flow-blink 800ms 3; }
+.flow-x-bg { fill: var(--color-bg); }
+/* 캔버스를 밀거나 끌 때, 탭이 가려졌을 때는 멈춘다 */
+:is([data-interacting="true"], [data-page-hidden="true"]) :is(.flow-line, .flow-go, .flow-back, .node-led) { animation-play-state: paused !important; }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
-}
+@keyframes flow-march { to { stroke-dashoffset: -20; } }
+@keyframes flow-go { 0% { stroke-dashoffset: 26; } 45%, 100% { stroke-dashoffset: calc(var(--n) * -1px); } }
+@keyframes flow-back { 0%, 50% { stroke-dashoffset: calc(var(--n) * -1px); } 95%, 100% { stroke-dashoffset: 26; } }
+@keyframes flow-jam { 0% { stroke-dashoffset: 26; animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1); } 100% { stroke-dashoffset: calc(var(--n) * -1px); } }
+@keyframes flow-blink { 50% { opacity: 0.15; } }
+@keyframes led { 50% { opacity: 0.3; } }
+@keyframes card-flash { 0%, 40% { border-color: var(--color-solid-hover); box-shadow: 0 0 0 3px var(--color-ok-fg); } }
 
-/* React Flow dark studio styling & clean z-index layering */
-.react-flow__node {
-  z-index: 10 !important;
-}
+.safe-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-pt { padding-top: env(safe-area-inset-top, 0px); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--color-line); }
+::-webkit-scrollbar-thumb:hover { background: var(--color-line-strong); }
 
-.react-flow__node.selected {
-  z-index: 15 !important;
-}
+/* React Flow */
+.react-flow__node { z-index: 10 !important; }
+.react-flow__node.selected { z-index: 15 !important; }
+.react-flow__edges { z-index: 5 !important; }
+.react-flow__edgelabel-renderer { z-index: 8 !important; pointer-events: none; }
+.react-flow__attribution { display: none !important; }
+.react-flow__handle { width: 9px; height: 9px; border: 1px solid var(--color-line-strong); background: var(--color-card); opacity: 0; transition: opacity 120ms; }
+.react-flow__node:is(:hover, :focus-within, .selected) .react-flow__handle, .react-flow__handle.connectingto { opacity: 1; }
+/* 보이는 점보다 넓은 터치 영역 */
+.react-flow__handle::after { content: ""; position: absolute; inset: -12px; }
+@media (hover: none) { .react-flow__handle { opacity: 1; } }
 
-.react-flow__edges {
-  z-index: 5 !important;
-}
+/* 트래픽 슬라이더. --p는 채운 비율. */
+.studio-slider { appearance: none; height: 24px; margin: 0; background: linear-gradient(90deg, var(--fill, var(--color-wire-main)) var(--p, 0%), var(--color-line) var(--p, 0%)) center / 100% 4px no-repeat; cursor: grab; }
+.studio-slider[data-over="true"] { --fill: var(--color-bad); }
+.studio-slider::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--color-solid); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 1px 4px rgb(0 0 0 / 0.4); }
+.studio-slider::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--color-solid); }
 
-.react-flow__edgelabel-renderer {
-  z-index: 8 !important;
-  pointer-events: none;
-}
-
-/* The endless dash animation repaints the whole edge layer; pause it while the canvas moves. */
-[data-interacting="true"] .react-flow__edge-path {
-  animation-play-state: paused !important;
-}
-
-.react-flow__controls {
-  background: var(--color-panel) !important;
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
-  border-radius: 12px !important;
-  overflow: hidden;
-  box-shadow: 0 6px 18px rgba(4, 18, 40, 0.4) !important;
-}
-
-.react-flow__controls-button {
-  background: var(--color-panel) !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
-  color: #cbd5e1 !important;
-  fill: #cbd5e1 !important;
-  width: 40px !important;
-  height: 40px !important;
-}
-
-.react-flow__controls-button:hover {
-  background: var(--color-raised) !important;
-  color: #f8fafc !important;
-  fill: #f8fafc !important;
-}
-
-.react-flow__attribution {
-  display: none !important;
-}
-
-/* Range slider styling */
-input[type="range"].studio-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  background: #2a5089;
-  height: 6px;
-  border-radius: 999px;
-}
-
-input[type="range"].studio-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--color-chalk);
-  border: 2px solid #0b2445;
-  box-shadow: 0 0 0 2px rgba(255, 213, 74, 0.3);
-  cursor: pointer;
-}
-
-input[type="range"].studio-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--color-chalk);
-  border: 2px solid #0b2445;
-  box-shadow: 0 0 0 2px rgba(255, 213, 74, 0.3);
-  cursor: pointer;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  .react-flow__edge-path {
-    animation: none !important;
-  }
-}
-
-/* 부품 연결점: 보이는 점보다 넓은 터치 영역 */
-.react-flow__handle::after {
-  content: "";
-  position: absolute;
-  inset: -12px;
-}
-
-/* 툴팁. 마우스와 키보드 초점에서만 뜬다(터치에서는 눌러서 여는 상세 창이 대신한다). */
-.tip {
-  position: relative;
-  display: inline-flex;
-  min-width: 0;
-}
+/* 툴팁. 마우스와 키보드 초점에서만 뜬다. */
+.tip { position: relative; display: inline-flex; min-width: 0; }
 .tip > [role="tooltip"] {
-  position: absolute;
-  left: 50%;
-  z-index: 60;
-  width: max-content;
-  max-width: 15rem;
-  transform: translateX(-50%);
-  border-radius: 8px;
-  background: var(--color-paper);
-  padding: 7px 10px;
-  color: var(--color-ink);
-  font-size: 0.75rem;
-  line-height: 1.45;
-  text-align: left;
-  white-space: normal;
-  box-shadow: 0 6px 18px rgba(4, 18, 40, 0.45);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
+  position: absolute; left: 50%; z-index: 60; width: max-content; max-width: 15rem; transform: translateX(-50%);
+  border: 1px solid var(--color-line-strong); border-radius: 6px; background: var(--color-card); padding: 7px 10px;
+  color: var(--color-fg); font-size: 0.75rem; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal;
+  opacity: 0; visibility: hidden; pointer-events: none;
 }
 .tip[data-side="bottom"] > [role="tooltip"] { top: calc(100% + 8px); }
 .tip[data-side="top"] > [role="tooltip"] { bottom: calc(100% + 8px); }
-.tip[data-align="end"] > [role="tooltip"] { left: auto; right: 0; transform: none; }
+.tip[data-align="end"] > [role="tooltip"] { right: 0; left: auto; transform: none; }
 .tip[data-align="start"] > [role="tooltip"] { left: 0; transform: none; }
 @media (hover: hover) {
   .tip:hover > [role="tooltip"] { opacity: 1; visibility: visible; transition: opacity 120ms 350ms, visibility 0s 350ms; }
@@ -247,11 +273,19 @@ input[type="range"].studio-slider::-moz-range-thumb {
 .tip:has(:focus-visible) > [role="tooltip"] { opacity: 1; visibility: visible; }
 .tip:has([aria-expanded="true"]) > [role="tooltip"] { opacity: 0; visibility: hidden; }
 
-/* 바텀시트가 올라오는 움직임 */
-@keyframes sheet-up {
-  from { transform: translateY(24px); opacity: 0; }
-}
+/* 열릴 때 120~200ms, 닫힐 때는 바로 사라진다 */
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@keyframes fly-in { from { transform: translateX(-6px); opacity: 0; } }
 .sheet-enter { animation: sheet-up 180ms ease-out; }
+.fly-enter { animation: fly-in 140ms ease-out; }
 
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  /* 멈춰 있어도 동기는 실선 위의 빛, 비동기는 점선으로 구분된다 */
+  .flow-go { stroke-dashoffset: -12px; }
+  .flow-back { stroke-dashoffset: calc(var(--n) * -1px + 36px); }
+}

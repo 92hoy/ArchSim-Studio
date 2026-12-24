@@ -24,31 +24,31 @@ const EVIDENCE = [
   { label: 'Python 평가와 AI 채점', path: 'evals' },
 ];
 
-const linkClass = 'flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-2 text-sm text-slate-100 hover:bg-raised';
+const linkClass = 'flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-2 text-sm text-fg hover:bg-btn-hover';
 
 export function HowItWorksSheet({ open, onClose, onOpenEval, onOpenMcp }: { open: boolean; onClose: () => void; onOpenEval: () => void; onOpenMcp: () => void }) {
   return (
     <Sheet open={open} title="AI를 믿을 수 있게 만든 방법" description="AI가 할 일과 하지 못하게 막은 일을 나눴습니다." onClose={onClose} testId="how-sheet" width="max-w-2xl">
       <div className="space-y-6">
-        <dl className="divide-y divide-slate-800 border-y border-slate-800">
+        <dl className="divide-y divide-line border-y border-line">
           {ROLES.map((r) => (
             <div key={r.who} className="grid gap-1 py-3 sm:grid-cols-[96px_1fr] sm:gap-4">
-              <dt className="text-sm font-bold text-chalk">{r.who}</dt>
-              <dd className="text-sm text-slate-100">
-                {r.does} <span className="text-slate-300">{r.limit}</span>
+              <dt className="text-sm font-bold text-fg">{r.who}</dt>
+              <dd className="text-sm text-fg">
+                {r.does} <span className="text-mute">{r.limit}</span>
               </dd>
             </div>
           ))}
         </dl>
 
         <section>
-          <h3 className="text-sm font-bold text-slate-50">AI 자동 개선이 도는 순서</h3>
+          <h3 className="text-sm font-bold text-fg">AI 자동 개선이 도는 순서</h3>
           <ol className="mt-3 space-y-3">
             {FLOW.map((f, i) => (
               <li key={f.title} className="flex gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-paper text-xs font-bold text-ink">{i + 1}</span>
-                <p className="text-sm text-slate-300">
-                  <strong className="text-slate-50">{f.title}</strong> {f.body}
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line-strong bg-btn text-xs font-bold text-fg">{i + 1}</span>
+                <p className="text-sm text-mute">
+                  <strong className="text-fg">{f.title}</strong> {f.body}
                 </p>
               </li>
             ))}
@@ -56,17 +56,17 @@ export function HowItWorksSheet({ open, onClose, onOpenEval, onOpenMcp }: { open
         </section>
 
         <section>
-          <h3 className="text-sm font-bold text-slate-50">직접 확인하기</h3>
+          <h3 className="text-sm font-bold text-fg">직접 확인하기</h3>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            <button type="button" onClick={onOpenEval} className="rounded-lg border border-slate-700 p-3 text-left hover:bg-raised">
-              <span className="block text-sm font-bold text-slate-50">AI 평가 결과</span>
-              <span className="text-xs text-slate-300">
+            <button type="button" onClick={onOpenEval} className="rounded-lg border border-line p-3 text-left hover:bg-btn-hover">
+              <span className="block text-sm font-bold text-fg">AI 평가 결과</span>
+              <span className="text-xs text-mute">
                 28개 시험 문제로 자동 채점합니다. 지어낸 비율이 {EVAL_GATES.hallucinationRate * 100}%를 넘으면 실패입니다.
               </span>
             </button>
-            <button type="button" onClick={onOpenMcp} className="rounded-lg border border-slate-700 p-3 text-left hover:bg-raised">
-              <span className="block text-sm font-bold text-slate-50">MCP 서버 호출해 보기</span>
-              <span className="text-xs text-slate-300">Claude나 Cursor가 쓰는 도구를 지금 화면의 설계도로 실행합니다.</span>
+            <button type="button" onClick={onOpenMcp} className="rounded-lg border border-line p-3 text-left hover:bg-btn-hover">
+              <span className="block text-sm font-bold text-fg">MCP 서버 호출해 보기</span>
+              <span className="text-xs text-mute">Claude나 Cursor가 쓰는 도구를 지금 화면의 설계도로 실행합니다.</span>
             </button>
           </div>
           <ul className="mt-2">
@@ -74,14 +74,14 @@ export function HowItWorksSheet({ open, onClose, onOpenEval, onOpenMcp }: { open
               <li key={e.path}>
                 <a className={linkClass} href={e.path.includes('.') ? sourceUrl(e.path) : `${GITHUB_URL}/tree/main/${e.path}`} target="_blank" rel="noopener noreferrer">
                   {e.label}
-                  <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" aria-label="GitHub에서 열림" />
+                  <ExternalLink className="h-4 w-4 shrink-0 text-mute" aria-label="GitHub에서 열림" />
                 </a>
               </li>
             ))}
             <li>
               <a className={linkClass} href={KRR_PULSE_URL} target="_blank" rel="noopener noreferrer">
                 메시지 큐만 더 깊게 다룬 자매 프로젝트 KRR Pulse
-                <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" aria-label="새 탭에서 열림" />
+                <ExternalLink className="h-4 w-4 shrink-0 text-mute" aria-label="새 탭에서 열림" />
               </a>
             </li>
           </ul>

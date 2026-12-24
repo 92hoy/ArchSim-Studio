@@ -99,13 +99,14 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="설계도 이름 (예: 커머스 캐시 증설안)"
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-700 bg-page px-3 text-xs text-slate-100 placeholder:text-slate-500"
+            className="min-h-[44px] flex-1 rounded-btn border border-line-strong bg-bg px-3 text-base text-fg sm:text-sm placeholder:text-mute"
           />
           <button
             type="submit"
             disabled={saving}
             data-testid="snapshot-save-btn"
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-chalk px-4 text-xs font-bold text-ink hover:bg-chalk-soft disabled:opacity-60"
+            aria-busy={saving || undefined}
+            className="btn btn-primary min-h-[44px] shrink-0"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
             <span>저장</span>
@@ -113,31 +114,31 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
         </form>
 
         {savedMsg && (
-          <div className="mt-3 flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+          <div className="mt-3 flex items-center gap-1.5 rounded-lg border border-ok/50 bg-ok/10 px-3 py-2 text-xs text-ok-fg">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-ok-fg" aria-hidden="true" />
             <span>{savedMsg}</span>
           </div>
         )}
 
         {error && (
-          <div role="alert" className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/35 p-3 text-xs text-rose-200">
+          <div role="alert" className="mt-3 rounded-lg border border-bad/50 bg-bad/10 p-3 text-xs text-bad-fg">
             <div className="flex items-start gap-1.5 font-semibold">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-bad-fg" aria-hidden="true" />
               <span>{error.title}</span>
             </div>
-            <p className="mt-1 text-2xs text-rose-200/85">{error.detail}</p>
+            <p className="mt-1 text-2xs text-bad-fg">{error.detail}</p>
           </div>
         )}
 
         {/* Saved Snapshots List */}
         <div className="mt-4 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">저장된 설계도 {snapshots.length}개</span>
+            <span className="text-xs font-semibold text-mute">저장된 설계도 {snapshots.length}개</span>
             <button
               type="button"
               onClick={fetchList}
               disabled={loadingList}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-2xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2 text-2xs text-mute hover:bg-btn-hover hover:text-fg"
             >
               <RefreshCw className={`h-3 w-3 ${loadingList ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>목록 갱신</span>
@@ -146,29 +147,29 @@ export function SnapshotModal({ open, spec, workload, onClose, onLoaded }: Snaps
 
           <div className="space-y-1.5 overflow-y-auto pr-1">
             {snapshots.length === 0 && !loadingList && (
-              <div className="rounded-xl border border-dashed border-slate-800 py-6 text-center text-xs text-slate-400">
+              <div className="rounded-lg border border-dashed border-line py-6 text-center text-xs text-mute">
                 아직 저장된 설계도가 없습니다. 위에서 이름을 적고 저장해 보세요.
               </div>
             )}
             {snapshots.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-page px-3 py-2"
+                className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bg px-3 py-2"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-slate-100">{item.name}</div>
-                  <div className="text-2xs text-slate-400 tabular-nums">{formatDateTime(item.createdAt)}</div>
+                  <div className="truncate text-xs font-semibold text-fg">{item.name}</div>
+                  <div className="text-2xs text-mute tabular-nums">{formatDateTime(item.createdAt)}</div>
                 </div>
                 <button
                   type="button"
                   disabled={loadingId === item.id}
                   onClick={() => handleLoad(item.id)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 text-xs font-medium text-slate-100 hover:border-sky-500/60"
+                  className="btn shrink-0"
                 >
                   {loadingId === item.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <FolderOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    <FolderOpen className="h-3.5 w-3.5 text-lane-svc" aria-hidden="true" />
                   )}
                   <span>불러오기</span>
                 </button>

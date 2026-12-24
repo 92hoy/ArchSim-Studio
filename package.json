@@ -16,11 +16,10 @@
     "seed:vectorize": "tsx scripts/seed-vectorize.ts"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.5",
-    "@fontsource/ibm-plex-sans-kr": "^5.3.1",
     "@xyflow/react": "^13.1.0",
     "hono": "^5.0.5",
     "lucide-react": "^1.95.0",
+    "pretendard": "^1.3.9",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
