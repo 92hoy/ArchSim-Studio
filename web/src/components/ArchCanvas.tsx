@@ -16,6 +16,7 @@ import {
   useOptionsStore,
   type Viewport,
 } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import type { ArchSpec } from '@shared/dsl';
 import type { SimResult } from '@shared/simulator';
 import { ArrowDownUp, ArrowLeftRight, Maximize2, Plus, RotateCcw, Undo2 } from 'lucide-react';

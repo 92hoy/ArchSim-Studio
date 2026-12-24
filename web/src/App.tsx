@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GenerateResponse, HarnessRun, Snapshot } from '@shared/api/contracts';
 import { type ArchSpec, parseArchitecture, type PresetId, PRESETS, type Workload } from '@shared/dsl';
 import { buildExperiments, diagnose, type Experiment, simulate } from '@shared/simulator';
@@ -72,7 +72,10 @@ function shouldDiscardTokenOnError(err: unknown): boolean {
   );
 }
 
-export function App() {
+/** 대문에 다녀오는 동안 화면 상태를 맡겨 두는 곳. Root가 들고 있다. */
+export type StudioMemory = RefObject<unknown>;
+
+export function App({ memory: _memory }: { memory?: StudioMemory } = {}) {
   const initialPreset = PRESETS[DEFAULT_PRESET];
   const viewportMode = useViewportMode();
 
