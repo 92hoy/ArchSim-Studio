@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { EvalResponse, HarnessActionResponse, HarnessRun } from '@shared/api/contracts';
 import { applyPatch, KRR_PULSE_URL, PRESETS } from '@shared/dsl';
-import { buildDeltaReport, diagnose, HIGH_LATENCY_P95_MS, simulate } from '@shared/simulator';
+import { answerExperiment, buildDeltaReport, buildExperiments, diagnose, HIGH_LATENCY_P95_MS, simulate } from '@shared/simulator';
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,12 +101,14 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     vi.restoreAllMocks();
   });
 
-  it('starts with closed drawer on desktop, shows dismissible guide banner persisted safely to localStorage', async () => {
+  it('keeps the right panel open on desktop, shows dismissible guide banner persisted safely to localStorage', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<App />);
 
-    // Right drawer starts closed so desktop canvas gets >=70% area
-    expect(screen.queryByTestId('workspace-drawer')).toBeNull();
+    // The panel is always open; before a selection it explains what selecting a part does
+    expect(screen.getByTestId('workspace-drawer').getAttribute('data-drawer-mode')).toBe('docked');
+    expect(screen.getByTestId('inspector-empty').textContent).toContain('부품을 누르면 여기서 끄거나 크기와 대수를 바꾸고');
+    expect(screen.queryByTestId('inspector-panel')).toBeNull();
 
     // Guide banner visible on first entry and persisted on dismiss
     const banner = screen.getByTestId('guide-banner');
@@ -142,7 +145,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     render(<App />);
 
     // Initial commerce-500k has sync alive and 1 SPOF (order-db)
-    expect(screen.getByTestId('kpi-availability').textContent).toContain('정상');
+    expect(screen.getByTestId('kpi-availability').getAttribute('data-tone')).toBe('plain');
     expect(screen.getByTestId('kpi-spof').textContent).toContain('1개');
 
     // Click SPOF KPI chip to open Inspector on order-db
@@ -152,7 +155,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
 
     // Killing order-db breaks sync path -> 0.000% availability & 10,000 ms p95
     expect(screen.getByTestId('kpi-availability').textContent).toContain('0.000%');
-    expect(screen.getByTestId('kpi-availability').textContent).toContain('단절');
+    expect(screen.getByTestId('kpi-availability').getAttribute('data-tone')).toBe('bad');
     expect(screen.getByTestId('kpi-p95').textContent).toContain('10,000 ms');
     expect(screen.getByTestId('inspector-panel').textContent).toContain('중단됨 (Kill)');
 
@@ -160,7 +163,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     const resetBtn = screen.getByTestId('canvas-reset-killed') as HTMLButtonElement;
     expect(resetBtn.disabled).toBe(false);
     await user.click(resetBtn);
-    expect(screen.getByTestId('kpi-availability').textContent).toContain('정상');
+    expect(screen.getByTestId('kpi-availability').getAttribute('data-tone')).toBe('plain');
     expect(resetBtn.disabled).toBe(true);
   });
 
@@ -228,8 +231,11 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
 
       // Esc closes drawer/sheet cleanly
       fireEvent.keyDown(window, { key: 'Escape' });
-      expect(screen.queryByTestId('workspace-drawer')).toBeNull();
+      expect(screen.queryByTestId('inspector-panel')).toBeNull();
       expect(screen.queryByTestId('workspace-bottom-sheet')).toBeNull();
+      // On desktop the panel stays and shows the guidance again
+      if (width >= 1024) expect(screen.getByTestId('inspector-empty')).toBeTruthy();
+      else expect(screen.queryByTestId('workspace-drawer')).toBeNull();
 
       unmount();
     }
@@ -505,7 +511,7 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     expect(screen.queryByTestId('mcp-modal')).toBeNull();
 
     // Snapshot save/load modal remains accessible
-    await user.click(screen.getByTestId('design-menu-trigger'));
+    await user.click(screen.getByTestId('save-menu-trigger'));
     await user.click(screen.getByTestId('open-snapshot-modal'));
     expect(screen.getByTestId('snapshot-modal')).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -695,12 +701,12 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     const { rerender } = render(
       <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS - 1 }} onSelectNode={() => {}} onOpenMetric={() => {}} />,
     );
-    expect(screen.getByTestId('kpi-p95').className).not.toContain('border-amber-500');
+    expect(screen.getByTestId('kpi-p95').getAttribute('data-tone')).toBe('plain');
 
     rerender(
       <KpiHud spec={preset.spec} simResult={{ ...base, p95Ms: HIGH_LATENCY_P95_MS }} onSelectNode={() => {}} onOpenMetric={() => {}} />,
     );
-    expect(screen.getByTestId('kpi-p95').className).toContain('border-amber-500');
+    expect(screen.getByTestId('kpi-p95').getAttribute('data-tone')).toBe('warn');
   });
 
   it('answers a what-if question from the simulator and restores the previous state', async () => {
@@ -757,5 +763,206 @@ describe('ArchSim Studio UI (UX Overhaul)', () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
     expect(body.params.name).toBe('simulate_architecture');
     expect(body.params.arguments.spec.nodes.length).toBe(PRESETS['commerce-500k'].spec.nodes.length);
+  });
+});
+
+describe('스튜디오 틀', () => {
+  const at = (url: string) => window.history.replaceState(null, '', url);
+  beforeEach(() => {
+    setViewportWidth(1440);
+    localStorage.clear();
+    at('/studio');
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    at('/');
+  });
+
+  it('opens ?try, ?preset and ?open once and removes them from the address', async () => {
+    at('/studio?try=cache-down');
+    const first = render(<StrictMode><App /></StrictMode>);
+    expect(screen.getByTestId('experiment-cache-down').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('experiment-answer')).toBeTruthy();
+    expect(screen.getByTestId('arch-node-product-cache').getAttribute('data-killed')).toBe('true');
+    expect(window.location.search).toBe('');
+    fireEvent.click(screen.getByTestId('experiment-restore'));
+    expect(screen.getByTestId('arch-node-product-cache').getAttribute('data-killed')).toBe('false');
+    first.unmount();
+
+    at('/studio?preset=realtime-chat');
+    const second = render(<StrictMode><App /></StrictMode>);
+    expect(screen.getByTestId('arch-node-chat-api')).toBeTruthy();
+    expect(screen.getByTestId('preset-menu-trigger').textContent).toContain('실시간 채팅');
+    second.unmount();
+
+    for (const [open, testId] of [['mcp', 'mcp-modal'], ['patterns', 'pattern-sheet'], ['how', 'how-sheet']] as const) {
+      at(`/studio?open=${open}`);
+      const { unmount } = render(<StrictMode><App /></StrictMode>);
+      expect(screen.getByTestId(testId)).toBeTruthy();
+      expect(window.location.search).toBe('');
+      unmount();
+    }
+  });
+
+  it('ignores unknown requests in the address', () => {
+    at('/studio?try=nope&preset=nope&open=admin');
+    render(<App />);
+    expect(screen.queryByTestId('experiment-answer')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('arch-node-order-db')).toBeTruthy();
+  });
+
+  it('continues the same design after a visit to the landing page, unless the address asks for another', () => {
+    const memory = { current: null as unknown };
+    const first = render(<App memory={memory} />);
+    fireEvent.click(screen.getByTestId('part-order-db'));
+    fireEvent.click(screen.getByTestId('inspector-kill-btn'));
+    fireEvent.change(screen.getByTestId('slider-dau'), { target: { value: '6.5' } });
+    const dau = (screen.getByTestId('slider-dau') as HTMLInputElement).value;
+    first.unmount();
+
+    const second = render(<App memory={memory} />);
+    expect(screen.getByTestId('arch-node-order-db').getAttribute('data-killed')).toBe('true');
+    expect((screen.getByTestId('slider-dau') as HTMLInputElement).value).toBe(dau);
+    fireEvent.click(screen.getByTestId('canvas-undo'));
+    fireEvent.click(screen.getByTestId('canvas-undo'));
+    expect(screen.getByTestId('arch-node-order-db').getAttribute('data-killed')).toBe('false');
+    second.unmount();
+
+    at('/studio?preset=url-shortener');
+    render(<App memory={memory} />);
+    expect(screen.getByTestId('arch-node-url-db')).toBeTruthy();
+    // 그리던 설계도는 되돌리기로 살릴 수 있다
+    fireEvent.click(screen.getByTestId('canvas-undo'));
+    expect(screen.getByTestId('arch-node-order-db')).toBeTruthy();
+  });
+
+  const MENUS = [
+    ['design-menu-trigger', 'fly-design'],
+    ['open-add-node', 'add-node-sheet'],
+    ['ai-menu-trigger', 'fly-ai'],
+    ['save-menu-trigger', 'fly-save'],
+    ['share-menu-trigger', 'fly-share'],
+    ['link-menu-trigger', 'fly-mcp'],
+    ['open-how', 'how-sheet'],
+  ] as const;
+
+  it.each([1440, 390])('opens every rail menu at %ipx, closes it with Escape and returns the focus', async (width) => {
+    setViewportWidth(width);
+    const user = userEvent.setup();
+    render(<App />);
+    for (const [trigger, panel] of MENUS) {
+      const button = screen.getByTestId(trigger);
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      await user.click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(screen.getByTestId(panel).contains(document.activeElement) || width < 1024 || trigger === 'open-how').toBe(true);
+      await user.keyboard('{Escape}');
+      expect(screen.queryByTestId(panel)).toBeNull();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
+  it('keeps one menu open at a time and closes it by pressing outside or its button again', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const design = screen.getByTestId('design-menu-trigger');
+    const ai = screen.getByTestId('ai-menu-trigger');
+    await user.click(design);
+    await user.click(ai);
+    expect(screen.queryByTestId('fly-design')).toBeNull();
+    expect(screen.getByTestId('fly-ai')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(ai);
+
+    await user.click(design);
+    await user.click(screen.getByText('만약에'));
+    expect(screen.queryByTestId('fly-design')).toBeNull();
+    expect(document.activeElement).toBe(design);
+
+    await user.click(design);
+    await user.click(design);
+    expect(screen.queryByTestId('fly-design')).toBeNull();
+
+    // 헤더의 설계도 이름도 같은 메뉴를 열고, 초점은 연 버튼으로 돌아간다
+    const preset = screen.getByTestId('preset-menu-trigger');
+    await user.click(preset);
+    expect(screen.getByTestId('fly-design')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(preset);
+  });
+
+  it.each([1440, 390])('shows every action somewhere on the screen at %ipx', async (width) => {
+    setViewportWidth(width);
+    const user = userEvent.setup();
+    render(<App />);
+    // 꺼진 동작은 검색에 나오지 않으므로 되돌리기와 모두 켜기를 먼저 켠다
+    await user.click(screen.getByTestId('experiment-cache-down'));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const wanted = [...document.querySelectorAll<HTMLElement>('[data-command]')].map((el) => el.dataset.command!).filter((id) => !/^(exp|node)-/.test(id));
+    expect(wanted.length).toBeGreaterThanOrEqual(25);
+    await user.keyboard('{Escape}');
+
+    const shown = new Set<string>();
+    const collect = () => document.querySelectorAll<HTMLElement>('[data-action]').forEach((el) => shown.add(el.dataset.action!));
+    collect();
+    for (const [trigger] of MENUS.slice(0, -1)) {
+      await user.click(screen.getByTestId(trigger));
+      collect();
+      await user.keyboard('{Escape}');
+    }
+    expect(wanted.filter((id) => !shown.has(id))).toEqual([]);
+    expect(shown.has('search')).toBe(true);
+  });
+
+  it('previews the same result that pressing the question gives', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const { spec, workload } = PRESETS['commerce-500k'];
+    for (const exp of buildExperiments(spec, workload)) {
+      const short = screen.getByTestId(`preview-${exp.id}`).textContent!;
+      const tone = screen.getByTestId(`preview-${exp.id}`).getAttribute('data-tone');
+      await user.click(screen.getByTestId(`experiment-${exp.id}`));
+      const answer = screen.getByTestId('experiment-answer');
+      const expected = answerExperiment(spec, simulate(spec, exp.workload, { killed: exp.killed }));
+      expect(answer.getAttribute('data-verdict')).toBe(expected.verdict);
+      expect(answer.textContent).toContain(expected.headline);
+      expect(answer.closest('[data-tone]')?.getAttribute('data-tone')).toBe(tone);
+      if (exp.id === 'find-limit') expect(screen.getByTestId('dau-limit').textContent).toContain(short);
+      else if (short.endsWith('%')) expect(answer.textContent).toContain(short);
+      else expect(short).toBe(expected.verdict === 'down' ? '멈춤' : '밀림');
+      // 질문을 켠 동안에도 미리보기는 그대로다
+      expect(screen.getByTestId(`preview-${exp.id}`).textContent).toBe(short);
+      await user.click(screen.getByTestId(`experiment-${exp.id}`));
+      expect(screen.queryByTestId('experiment-answer')).toBeNull();
+      expect(screen.getByTestId('current-answer').textContent).toContain('지금은 버팁니다');
+    }
+  });
+
+  it('never marks availability below 99% as normal and keeps the label fixed', () => {
+    const { spec, workload } = PRESETS['commerce-500k'];
+    const base = simulate(spec, workload);
+    const { rerender } = render(<KpiHud spec={spec} simResult={{ ...base, maxUtilization: 0.4, availability: 0.9899 }} onSelectNode={() => {}} />);
+    const kpi = () => screen.getByTestId('kpi-availability');
+    expect(kpi().getAttribute('data-tone')).toBe('bad');
+    expect(kpi().textContent).toMatch(/^가용성\d/);
+    rerender(<KpiHud spec={spec} simResult={{ ...base, availability: 0.995 }} onSelectNode={() => {}} />);
+    expect(kpi().getAttribute('data-tone')).toBe('plain');
+    rerender(<KpiHud spec={spec} simResult={{ ...base, availability: 0.995, syncAlive: false }} onSelectNode={() => {}} />);
+    expect(kpi().getAttribute('data-tone')).toBe('bad');
+  });
+
+  it('shows the previous value next to a changed metric and only one primary button', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getByTestId('kpi-p95').textContent).not.toContain('→');
+    await user.click(screen.getByTestId('experiment-cache-down'));
+    expect(screen.getByTestId('kpi-p95').textContent).toMatch(/76ms →\s*114ms/);
+    await user.click(screen.getByTestId('experiment-traffic-10x'));
+    expect(screen.getByTestId('experiment-improve')).toBeTruthy();
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
   });
 });
