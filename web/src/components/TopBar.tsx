@@ -1,18 +1,11 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import type { GenerateResponse } from '@shared/api/contracts';
-import type { PresetId } from '@shared/dsl';
 import { AlertCircle, CheckCircle2, ExternalLink, Layers, Loader2, Menu as MenuIcon, Search, Share2, Sparkles, X } from 'lucide-react';
 import type { AppAction } from '../lib/actions';
 import { apiGenerateArchitecture, describeApiError } from '../lib/api';
 import { KRR_PULSE_URL } from '../lib/links';
 import type { ViewportMode } from '../lib/useViewport';
 import { ActionRow, Menu, type MenuSection, Sheet, Tip } from './ui';
-
-export const PRESET_LABELS: Record<PresetId, { full: string; hint: string }> = {
-  'commerce-500k': { full: '커머스 50만 DAU', hint: '조회는 캐시로, 주문은 Kafka로' },
-  'realtime-chat': { full: '실시간 채팅', hint: 'Redis Streams로 메시지 전달' },
-  'url-shortener': { full: 'URL 단축기', hint: '읽기가 대부분인 단순한 구조' },
-};
 
 const EXAMPLES = ['하루 100만 명이 쓰는 동영상 스트리밍', '선착순 티켓 예매, 순간 폭주를 큐로 흡수', '10만 DAU 단축 URL 서비스'];
 
