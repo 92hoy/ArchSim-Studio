@@ -28,7 +28,6 @@ Wave 0~2 완료. 라이브: https://archsim-studio.hoy9209.workers.dev · MCP: `
 - 2026-12-24 새 화면에서 실제 AI 자동 개선은 `VERIFIED`까지 확인했다. 말로 그리기는 Gemini 무료 한도(429)에 걸려 안내 문구까지만 확인했다.
 - 0.65 임계값은 라이브 생성 3건과 하네스 2건으로만 확인했다. `setup-ai` 시드 로그의 표본 판정은 보지 못했다.
 - 실제 iPhone, iPad Safari에서의 드래그와 새 화면.
-- README와 PR 2의 그림은 옛 화면이다. 새 화면으로 다시 찍어야 한다.
 - Workers Free CPU 한도에서 최대 크기(40노드) MCP 시뮬레이션.
 
 ## 리소스와 배포
