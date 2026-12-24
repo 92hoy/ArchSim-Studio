@@ -1,24 +1,56 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GenerateResponse, HarnessRun, Snapshot } from '@shared/api/contracts';
 import { type ArchSpec, parseArchitecture, type PresetId, PRESETS, type Workload } from '@shared/dsl';
-import { diagnose, simulate } from '@shared/simulator';
+import { buildExperiments, diagnose, type Experiment, simulate } from '@shared/simulator';
+import { ArrowLeftRight, BookOpen, Crosshair, Download, FileUp, FlaskConical, FolderOpen, GitFork, HelpCircle, Link2, Plug, Plus, Radio, Search, ShieldCheck, Shapes, Sparkles, Undo2, Wand2 } from 'lucide-react';
+import { AddNodeSheet } from './components/AddNodeSheet';
 import { ArchCanvas } from './components/ArchCanvas';
 import { BottomControlBar } from './components/BottomControlBar';
+import { CommandSheet } from './components/CommandSheet';
 import { EvalModal } from './components/EvalModal';
+import { ExperimentBar } from './components/ExperimentBar';
 import { GUIDE_BANNER_STORAGE_KEY, GuideBanner } from './components/GuideBanner';
 import { HarnessPanel } from './components/HarnessPanel';
+import { HowItWorksSheet } from './components/HowItWorksSheet';
 import { InspectorPanel } from './components/InspectorPanel';
 import { McpModal } from './components/McpModal';
+import { type MetricId, MetricSheet } from './components/MetricSheet';
+import { PatternSheet } from './components/PatternSheet';
 import { SnapshotModal } from './components/SnapshotModal';
-import { TopBar } from './components/TopBar';
+import { PRESET_LABELS, TopBar, type TopBarHandle } from './components/TopBar';
 import { type DrawerTab, WorkspaceDrawer } from './components/WorkspaceDrawer';
+import type { AppAction } from './lib/actions';
 import { ApiClientError, apiApproveHarness, apiStartHarness, describeApiError } from './lib/api';
+import { editSpec, makeEdge } from './lib/edit';
 import type { PendingHarnessAction } from './lib/harnessStepper';
 import { computeDagreLayout, type LayoutDirection, type LayoutPosition } from './lib/layout';
+import { GITHUB_URL, KRR_PULSE_URL } from './lib/links';
+import { buildShareUrl, parseState, type ParseSharedResult, readShareHash, serializeState } from './lib/share';
 import { safeStorageGet, safeStorageSet } from './lib/storage';
 import { useViewportMode } from './lib/useViewport';
 
 const DEFAULT_PRESET: PresetId = 'commerce-500k';
+const HISTORY_LIMIT = 50;
+/** 슬라이더처럼 이어지는 변경은 되돌리기 한 번으로 묶는다 */
+const COALESCE_MS = 600;
+
+interface ActiveExperiment {
+  exp: Experiment;
+  baseline: { workload: Workload; killed: string[] };
+}
+
+/** 되돌리기가 복원하는 화면 상태 */
+interface DocState {
+  spec: ArchSpec;
+  workload: Workload;
+  killed: string[];
+  positions: Record<string, LayoutPosition>;
+  direction: LayoutDirection;
+  presetId: PresetId | null;
+  experiment: ActiveExperiment | null;
+}
+
+type OpenSheet = 'eval' | 'mcp' | 'snapshot' | 'add' | 'how' | 'patterns' | 'command' | null;
 
 function computeCanvasSignature(spec: ArchSpec, workload: Workload, killed: readonly string[]): string {
   return JSON.stringify({
@@ -66,9 +98,14 @@ export function App() {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('inspector');
 
   // Modals
-  const [evalOpen, setEvalOpen] = useState(false);
-  const [mcpOpen, setMcpOpen] = useState(false);
-  const [snapshotOpen, setSnapshotOpen] = useState(false);
+  const [sheet, setSheet] = useState<OpenSheet>(null);
+  const [metric, setMetric] = useState<MetricId | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const topBarRef = useRef<TopBarHandle | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const [experiment, setExperiment] = useState<ActiveExperiment | null>(null);
 
   // Agent Harness state (approvalToken lives strictly in React memory only)
   const [harnessRun, setHarnessRun] = useState<HarnessRun | null>(null);
@@ -95,6 +132,58 @@ export function App() {
   // Deterministic browser-side simulation via @shared/simulator SSOT
   const simResult = useMemo(() => simulate(spec, workload, { killed }), [spec, workload, killed]);
   const diagnoses = useMemo(() => diagnose(spec, workload, { killed }), [spec, workload, killed]);
+
+  const baseWorkload = experiment?.baseline.workload ?? workload;
+  const experiments = useMemo(() => buildExperiments(spec, baseWorkload), [spec, baseWorkload]);
+  const beforeResult = useMemo(
+    () => (experiment ? simulate(spec, experiment.baseline.workload, { killed: experiment.baseline.killed.filter((id) => spec.nodes.some((n) => n.id === id)) }) : null),
+    [experiment, spec],
+  );
+
+  // 되돌리기: 설계도, 트래픽, 장애가 바뀔 때마다 직전 상태를 쌓는다
+  const historyRef = useRef<DocState[]>([]);
+  const [historySize, setHistorySize] = useState(0);
+  const doc: DocState = { spec, workload, killed, positions, direction: layoutDirection, presetId: activePresetId, experiment };
+  const prevDocRef = useRef(doc);
+  const lastChangeRef = useRef(0);
+  const restoringRef = useRef(false);
+  useEffect(() => {
+    const prev = prevDocRef.current;
+    prevDocRef.current = doc;
+    if (prev.spec === spec && prev.workload === workload && prev.killed === killed) return;
+    if (restoringRef.current) {
+      restoringRef.current = false;
+      return;
+    }
+    const now = Date.now();
+    const sliding = prev.spec === spec && prev.killed === killed && now - lastChangeRef.current < COALESCE_MS;
+    lastChangeRef.current = now;
+    if (sliding) return;
+    historyRef.current = [...historyRef.current, prev].slice(-HISTORY_LIMIT);
+    setHistorySize(historyRef.current.length);
+  });
+
+  const handleUndo = useCallback(() => {
+    const prev = historyRef.current.pop();
+    if (!prev) return;
+    restoringRef.current = true;
+    lastChangeRef.current = 0;
+    setHistorySize(historyRef.current.length);
+    setSpec(prev.spec);
+    setWorkload(prev.workload);
+    setKilled(prev.killed);
+    setPositions(prev.positions);
+    setLayoutDirection(prev.direction);
+    setActivePresetId(prev.presetId);
+    setExperiment(prev.experiment);
+    setSelectedNodeId((id) => (id && prev.spec.nodes.some((n) => n.id === id) ? id : null));
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
 
   const applySpecWithLayout = useCallback(
     (nextSpec: ArchSpec, preservePositions = false, dirOverride?: LayoutDirection) => {
@@ -128,6 +217,7 @@ export function App() {
     (id: PresetId) => {
       const preset = PRESETS[id];
       setActivePresetId(id);
+      setExperiment(null);
       setWorkload({ ...preset.workload });
       setKilled([]);
       applySpecWithLayout(structuredClone(preset.spec), false);
@@ -140,6 +230,7 @@ export function App() {
       const checked = parseArchitecture(res.spec);
       if (!checked.ok) return;
       setActivePresetId(null);
+      setExperiment(null);
       setKilled([]);
       applySpecWithLayout(checked.spec, false);
     },
@@ -147,10 +238,12 @@ export function App() {
   );
 
   const handleToggleKill = useCallback((nodeId: string) => {
+    setExperiment(null);
     setKilled((prev) => (prev.includes(nodeId) ? prev.filter((id) => id !== nodeId) : [...prev, nodeId]));
   }, []);
 
   const handleResetKilled = useCallback(() => {
+    setExperiment(null);
     setKilled([]);
   }, []);
 
@@ -186,12 +279,125 @@ export function App() {
   const handleLoadedSnapshot = useCallback(
     (snapshot: Snapshot) => {
       setActivePresetId(null);
+      setExperiment(null);
       setWorkload({ ...snapshot.workload });
       setKilled([]);
       applySpecWithLayout(snapshot.spec, false);
     },
     [applySpecWithLayout],
   );
+
+  const handleWorkload = useCallback((next: Workload) => {
+    setExperiment(null);
+    setWorkload(next);
+  }, []);
+
+  const runExperiment = useCallback(
+    (exp: Experiment) => {
+      setExperiment((prev) => ({ exp, baseline: prev?.baseline ?? { workload, killed } }));
+      setWorkload(exp.workload);
+      setKilled(exp.killed);
+    },
+    [workload, killed],
+  );
+
+  const restoreExperiment = useCallback(() => {
+    if (!experiment) return;
+    setWorkload(experiment.baseline.workload);
+    setKilled(experiment.baseline.killed.filter((id) => spec.nodes.some((n) => n.id === id)));
+    setExperiment(null);
+  }, [experiment, spec]);
+
+  const handleEdit = useCallback(
+    (next: ArchSpec) => {
+      setActivePresetId(null);
+      applySpecWithLayout(next, true);
+    },
+    [applySpecWithLayout],
+  );
+
+  const handleConnect = useCallback(
+    (sourceId: string, targetId: string) => {
+      const from = spec.nodes.find((n) => n.id === sourceId);
+      const to = spec.nodes.find((n) => n.id === targetId);
+      if (!from || !to) return;
+      const res = editSpec(spec, '연결 추가', [{ op: 'add_edge', edge: makeEdge(spec, from, to) }]);
+      if (res.ok) handleEdit(res.spec);
+      else setToast(res.issues[0]?.message ?? '연결할 수 없습니다.');
+    },
+    [spec, handleEdit],
+  );
+
+  const openState = useCallback(
+    (res: ParseSharedResult | null, okMessage: string) => {
+      if (!res) return;
+      if (!res.ok) {
+        setToast(`열지 못했습니다. ${res.message}`);
+        return;
+      }
+      setActivePresetId(null);
+      setExperiment(null);
+      setWorkload(res.state.workload);
+      applySpecWithLayout(res.state.spec, false);
+      setKilled(res.state.killed);
+      setToast(okMessage);
+    },
+    [applySpecWithLayout],
+  );
+
+  const openStateRef = useRef(openState);
+  openStateRef.current = openState;
+  useEffect(() => {
+    const load = () => void readShareHash(window.location.hash).then((r) => openStateRef.current(r, '공유받은 설계도를 열었습니다.'));
+    load();
+    window.addEventListener('hashchange', load);
+    return () => window.removeEventListener('hashchange', load);
+  }, []);
+
+  const handleShare = useCallback(async () => {
+    const url = buildShareUrl({ spec, workload, killed }, window.location.href);
+    try {
+      // Safari는 클릭 직후에만 복사를 허용하므로, 기다리지 않고 Promise를 그대로 넘긴다
+      if (typeof ClipboardItem !== 'undefined' && 'write' in navigator.clipboard) {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': url.then((u) => new Blob([u], { type: 'text/plain' })) })]);
+      } else {
+        await navigator.clipboard.writeText(await url);
+      }
+      setToast('링크를 복사했습니다. 받은 사람도 같은 설계도와 트래픽을 봅니다.');
+    } catch {
+      try {
+        window.history.replaceState(null, '', await url);
+        setToast('자동 복사가 막혀 있습니다. 주소창의 주소를 복사해 주세요.');
+      } catch {
+        setToast('이 브라우저에서는 링크를 만들 수 없습니다. JSON으로 내보내 주세요.');
+      }
+    }
+  }, [spec, workload, killed]);
+
+  const handleExport = useCallback(() => {
+    const url = URL.createObjectURL(new Blob([serializeState({ spec, workload, killed })], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${spec.name.replace(/[\\/:*?"<>|]/g, '_')}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [spec, workload, killed]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'k') {
+        e.preventDefault();
+        setSheet((v) => (v === 'command' ? null : 'command'));
+      } else if (key === 'z' && !(e.target as HTMLElement | null)?.closest?.('input:not([type="range"]), textarea, [aria-modal="true"]')) {
+        e.preventDefault();
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleUndo]);
 
   const applyVerifiedIfNotStale = useCallback(
     (nextSpec: ArchSpec, expectedBaselineSig: string): boolean => {
@@ -271,22 +477,68 @@ export function App() {
     [harnessRun, approvalToken, pendingHarnessAction, harnessBaselineSig, canvasSignature, applyVerifiedIfNotStale],
   );
 
+  const aiBusy = pendingHarnessAction !== null;
+  const actions: AppAction[] = [
+    ...(Object.keys(PRESET_LABELS) as PresetId[]).map((id): AppAction => ({
+      id: `preset-${id}`,
+      group: 'preset',
+      label: PRESET_LABELS[id].full,
+      hint: PRESET_LABELS[id].hint,
+      icon: Shapes,
+      testId: `preset-${id}`,
+      active: activePresetId === id,
+      run: () => handleSelectPreset(id),
+    })),
+    { id: 'add-node', group: 'design', label: '부품 추가', hint: '서버, 캐시, 큐, DB 넣기', icon: Plus, testId: 'open-add-node', run: () => setSheet('add') },
+    { id: 'relayout', group: 'design', label: '자동 정렬', hint: '겹친 부품을 다시 펼치기', icon: Wand2, run: () => applySpecWithLayout(spec, false) },
+    { id: 'direction', group: 'design', label: layoutDirection === 'LR' ? '세로로 놓기' : '가로로 놓기', icon: ArrowLeftRight, run: () => handleDirectionChange(layoutDirection === 'LR' ? 'TB' : 'LR', true) },
+    { id: 'undo', group: 'design', label: '되돌리기', icon: Undo2, disabled: historySize === 0, run: handleUndo },
+    { id: 'share', group: 'file', label: '링크로 공유', hint: '설계도와 트래픽이 링크에 담깁니다', icon: Link2, run: () => void handleShare() },
+    { id: 'snapshot', group: 'file', label: '저장과 불러오기', icon: FolderOpen, testId: 'open-snapshot-modal', run: () => setSheet('snapshot') },
+    { id: 'export', group: 'file', label: 'JSON으로 내보내기', icon: Download, run: handleExport },
+    { id: 'import', group: 'file', label: 'JSON 가져오기', icon: FileUp, run: () => fileRef.current?.click() },
+    { id: 'prompt', group: 'ai', label: '말로 설계도 그리기', hint: '문장을 구조로 바꿉니다', icon: Sparkles, run: () => window.setTimeout(() => topBarRef.current?.openPrompt()) },
+    { id: 'improve', group: 'ai', label: '약한 곳 자동으로 고치기', hint: '승인해야 적용됩니다', icon: Wand2, disabled: aiBusy, run: () => void handleStartHarness() },
+    { id: 'patterns', group: 'ai', label: '설계 패턴 보기', hint: 'AI가 근거로 쓰는 자료', icon: BookOpen, testId: 'open-patterns', run: () => setSheet('patterns') },
+    { id: 'eval', group: 'ai', label: 'AI 평가 결과', hint: '상황 28개로 채점', icon: ShieldCheck, testId: 'open-eval-modal', run: () => setSheet('eval') },
+    { id: 'krr', group: 'link', label: 'KRR Pulse', hint: 'Kafka, Redis, RabbitMQ 비교 실험실', icon: Radio, href: KRR_PULSE_URL, testId: 'krr-pulse-menu' },
+    { id: 'mcp', group: 'link', label: '내 AI 도구에 연결 (MCP)', hint: 'Claude Code, Cursor에서 호출', icon: Plug, testId: 'open-mcp-modal', run: () => setSheet('mcp') },
+    { id: 'how', group: 'link', label: '작동 원리', hint: 'AI와 계산 엔진의 역할', icon: HelpCircle, testId: 'open-how', run: () => setSheet('how') },
+    { id: 'github', group: 'link', label: 'GitHub 소스 코드', icon: GitFork, href: GITHUB_URL },
+    ...(viewportMode === 'desktop' ? [] : [{ id: 'search', group: 'link' as const, label: '빠른 검색', hint: '기능과 부품 찾기', icon: Search, testId: 'open-search', run: () => setSheet('command') }]),
+  ];
+  const commandActions: AppAction[] = [
+    ...experiments.map((e): AppAction => ({ id: `exp-${e.id}`, group: 'design', label: e.question, hint: '실험', icon: FlaskConical, run: () => runExperiment(e) })),
+    ...actions.filter((a) => a.id !== 'search'),
+    ...spec.nodes.map((n): AppAction => ({ id: `node-${n.id}`, group: 'design', label: n.label, hint: '이 부품 열기', icon: Crosshair, run: () => handleSelectNode(n.id) })),
+  ];
+
   return (
-    <div className="flex h-[100dvh] w-full max-w-full flex-col overflow-hidden bg-[#080c12] text-slate-100">
-      {/* 1. Top Single-Row Slim Bar */}
+    <div className="flex h-[100dvh] w-full max-w-full flex-col overflow-hidden bg-page text-slate-100">
       <TopBar
+        ref={topBarRef}
         viewportMode={viewportMode}
-        activePresetId={activePresetId}
-        specName={spec.name}
-        onSelectPreset={handleSelectPreset}
+        title={activePresetId ? PRESET_LABELS[activePresetId].full : spec.name}
+        actions={actions}
         onGeneratedSpec={handleGeneratedSpec}
-        onOpenEval={() => setEvalOpen(true)}
-        onOpenMcp={() => setMcpOpen(true)}
-        onOpenSnapshot={() => setSnapshotOpen(true)}
+        onOpenSearch={() => setSheet('command')}
+        onShare={() => void handleShare()}
       />
 
-      {/* 2. First-Entry Single-Line Guide Banner */}
-      <GuideBanner visible={guideVisible} onDismiss={handleDismissGuide} />
+      <ExperimentBar
+        spec={spec}
+        experiments={experiments}
+        active={experiment?.exp ?? null}
+        before={beforeResult}
+        result={simResult}
+        aiBusy={aiBusy}
+        onRun={runExperiment}
+        onRestore={restoreExperiment}
+        onFocusNode={handleSelectNode}
+        onImprove={() => void handleStartHarness()}
+      />
+
+      <GuideBanner visible={guideVisible && !experiment} onDismiss={handleDismissGuide} onOpenHow={() => setSheet('how')} />
 
       {/* 3. Main Workspace: Rigid Flex with min-h-0 / min-w-0 & Zero Intrusion */}
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -307,6 +559,10 @@ export function App() {
             onResetKilled={handleResetKilled}
             onUpdateNodePosition={handleUpdateNodePosition}
             onDirectionChange={handleDirectionChange}
+            onConnectNodes={handleConnect}
+            onAddNode={() => setSheet('add')}
+            canUndo={historySize > 0}
+            onUndo={handleUndo}
           />
         </main>
 
@@ -326,11 +582,8 @@ export function App() {
               selectedNodeId={selectedNodeId}
               onSelectNode={(id) => handleSelectNode(id)}
               onToggleKill={handleToggleKill}
-              onSpecChange={(nextSpec) => {
-                setActivePresetId(null);
-                applySpecWithLayout(nextSpec, true);
-              }}
-              onChangeWorkload={setWorkload}
+              onSpecChange={handleEdit}
+              onChangeWorkload={handleWorkload}
             />
           ) : (
             <HarnessPanel
@@ -341,6 +594,7 @@ export function App() {
               pendingAction={pendingHarnessAction}
               error={harnessError}
               onStart={handleStartHarness}
+              onOpenPatterns={() => setSheet('patterns')}
               onDecision={handleHarnessDecision}
             />
           )}
@@ -355,21 +609,65 @@ export function App() {
         simResult={simResult}
         diagnoses={diagnoses}
         harnessBusy={pendingHarnessAction !== null}
-        onChangeWorkload={setWorkload}
+        onChangeWorkload={handleWorkload}
         onSelectNode={(id) => handleSelectNode(id)}
+        onOpenMetric={setMetric}
         onStartAiImprove={handleStartHarness}
       />
 
-      {/* Modals */}
-      <EvalModal open={evalOpen} onClose={() => setEvalOpen(false)} />
-      <McpModal open={mcpOpen} onClose={() => setMcpOpen(false)} />
-      <SnapshotModal
-        open={snapshotOpen}
+      <EvalModal open={sheet === 'eval'} onClose={closeSheet} />
+      <McpModal open={sheet === 'mcp'} spec={spec} workload={workload} killed={killed} onClose={closeSheet} />
+      <SnapshotModal open={sheet === 'snapshot'} spec={spec} workload={workload} onClose={closeSheet} onLoaded={handleLoadedSnapshot} />
+      <AddNodeSheet
+        open={sheet === 'add'}
         spec={spec}
-        workload={workload}
-        onClose={() => setSnapshotOpen(false)}
-        onLoaded={handleLoadedSnapshot}
+        onClose={closeSheet}
+        onAdded={(next, nodeId) => {
+          setActivePresetId(null);
+          applySpecWithLayout(next, false);
+          setSelectedNodeId(nodeId);
+          setSheet(null);
+        }}
       />
+      <HowItWorksSheet open={sheet === 'how'} onClose={closeSheet} onOpenEval={() => setSheet('eval')} onOpenMcp={() => setSheet('mcp')} />
+      <PatternSheet open={sheet === 'patterns'} onClose={closeSheet} />
+      <CommandSheet open={sheet === 'command'} actions={commandActions} onClose={closeSheet} />
+      <MetricSheet
+        metric={metric}
+        spec={spec}
+        result={simResult}
+        onClose={() => setMetric(null)}
+        onSelectNode={(id) => {
+          setMetric(null);
+          handleSelectNode(id);
+        }}
+      />
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        aria-label="설계도 JSON 파일"
+        data-testid="import-input"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          file
+            .text()
+            .then((text) => openState(parseState(text), `${file.name} 파일을 열었습니다.`))
+            .catch(() => setToast('파일을 읽지 못했습니다.'));
+        }}
+      />
+
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-3 bottom-40 z-[60] flex justify-center">
+          <p role="status" data-testid="toast" className="rounded-xl bg-paper px-4 py-3 text-sm text-ink shadow-2xl">
+            {toast}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

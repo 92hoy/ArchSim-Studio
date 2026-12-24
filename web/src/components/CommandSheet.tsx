@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
+import type { AppAction } from '../lib/actions';
+import { ActionRow, Sheet } from './ui';
+
+export function CommandSheet({ open, actions, onClose }: { open: boolean; actions: AppAction[]; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [at, setAt] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setQ('');
+    setAt(0);
+    inputRef.current?.focus();
+  }, [open]);
+
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list = actions.filter((a) => !a.disabled && words.every((w) => `${a.label} ${a.hint ?? ''}`.toLowerCase().includes(w)));
+
+  return (
+    <Sheet open={open} title="빠른 검색" onClose={onClose} testId="command-sheet" width="max-w-lg">
+      <label className="relative block">
+        <span className="sr-only">기능이나 부품 검색</span>
+        <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          value={q}
+          data-testid="command-input"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setAt(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % Math.max(1, list.length);
+              setAt(next);
+              listRef.current?.children[next]?.scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              (listRef.current?.children[at]?.firstElementChild as HTMLElement | null)?.click();
+            }
+          }}
+          placeholder="기능, 질문, 부품 이름"
+          className="min-h-[46px] w-full rounded-lg border border-slate-600 bg-page pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500"
+        />
+      </label>
+      <div ref={listRef} className="mt-2 min-h-[240px]">
+        {list.map((a, i) => (
+          <div key={a.id}>
+            <ActionRow action={{ ...a, testId: undefined }} onDone={onClose} highlighted={i === at} />
+          </div>
+        ))}
+        {list.length === 0 && <p className="py-8 text-center text-sm text-slate-300">찾는 기능이 없습니다.</p>}
+      </div>
+    </Sheet>
+  );
+}

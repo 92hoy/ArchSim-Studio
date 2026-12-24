@@ -132,6 +132,19 @@ describe('POST /api/generate', () => {
     });
     expect(await (await call(env, '/api/generate', { prompt })).json()).toMatchObject({ cache: 'L2' });
   });
+  it('일시적 5xx는 재시도해 성공하고 429는 재시도하지 않는다', async () => {
+    for (const [status, expected, calls] of [[503, 200, 2], [429, 429, 1]] as const) {
+      const { gemini, env } = setup(spec);
+      let generations = 0;
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        if (!url.endsWith('/interactions')) return gemini.fetch(url, init);
+        generations += 1;
+        return generations === 1 ? new Response(null, { status }) : gemini.fetch(url, init);
+      });
+      expect((await call(env, '/api/generate', { prompt })).status).toBe(expected);
+      expect(generations).toBe(calls);
+    }
+  });
   it('키가 없거나 상류 오류면 503이며 상류 본문을 노출하지 않는다', async () => {
     const { env } = setup(500);
     await expectError(await call({ ...env, GEMINI_API_KEY: undefined }, '/api/generate', { prompt }), 503, 'LLM_UNAVAILABLE');

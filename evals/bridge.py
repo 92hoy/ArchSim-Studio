@@ -12,7 +12,8 @@ from typing import Any
 
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TIMEOUT_SECONDS = 30.0
-DEFAULT_GENERATE_TIMEOUT_SECONDS = 300.0
+# One batch runs 10 live generations in sequence; each can take 60s or more on the free tier.
+DEFAULT_GENERATE_TIMEOUT_SECONDS = 1200.0
 BridgeFn = Callable[[Sequence[Mapping[str, Any]]], list[dict[str, Any]]]
 
 

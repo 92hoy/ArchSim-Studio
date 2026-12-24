@@ -250,6 +250,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stdout.write(rendered)
         print(summary, file=sys.stderr)
 
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # Surface reasons as annotations so a failed run is readable without opening the log.
+        for item in report["failures"][:10]:
+            reason = f"[{item['scenarioId']}] {item['reason']}".replace("%", "%25").replace("\r", " ").replace("\n", " ")
+            print(f"::error title=ArchSim Eval::{reason}")
+
     return 0 if report["passed"] else 1
 
 

@@ -1,5 +1,48 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
+@import "@fontsource/ibm-plex-sans-kr/400.css";
+@import "@fontsource/ibm-plex-sans-kr/700.css";
+
+/*
+ * 설계도(청사진) 테마.
+ * 바탕은 청사진 파랑, 부품은 흰 종이, 주요 동작과 핵심 경로는 분필 노랑, 고장은 빨간 연필.
+ */
+@theme {
+  --font-sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+
+  --color-sheet: #164078;
+  --color-page: #0b2445;
+  --color-chrome: #0e2c55;
+  --color-panel: #113463;
+  --color-raised: #184277;
+  --color-paper: #f8fbff;
+  --color-ink: #0c2646;
+  --color-chalk: #ffd54a;
+  --color-chalk-soft: #ffe48a;
+  --color-pencil: #ff7a6b;
+
+  --color-slate-50: #f8fbff;
+  --color-slate-100: #edf4fd;
+  --color-slate-200: #dae7f7;
+  --color-slate-300: #c3d6ef;
+  --color-slate-400: #a9c2e3;
+  --color-slate-500: #8eacd4;
+  --color-slate-600: #5c82b5;
+  --color-slate-700: #3a65a0;
+  --color-slate-800: #2a5089;
+  --color-slate-900: #163b6d;
+  --color-slate-950: #0b2445;
+
+  --color-sky-100: #edf5ff;
+  --color-sky-200: #dbeaff;
+  --color-sky-300: #bfdcff;
+  --color-sky-400: #99c7ff;
+  --color-sky-500: #74aefc;
+}
 
 @layer base {
   :root {
@@ -15,18 +58,10 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #080c12;
-    color: #e2e8f0;
-    font-family:
-      "Pretendard Variable",
-      "Pretendard",
-      "Inter",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      Roboto,
-      "Noto Sans KR",
-      sans-serif;
+    background-color: #0b2445;
+    color: #edf4fd;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
   }
 
   button,
@@ -36,7 +71,7 @@
   textarea,
   a {
     &:focus-visible {
-      outline: 2px solid #38bdf8;
+      outline: 2px solid var(--color-chalk);
       outline-offset: 2px;
     }
   }
@@ -91,16 +126,21 @@
   pointer-events: none;
 }
 
+/* The endless dash animation repaints the whole edge layer; pause it while the canvas moves. */
+[data-interacting="true"] .react-flow__edge-path {
+  animation-play-state: paused !important;
+}
+
 .react-flow__controls {
-  background: #0e1520 !important;
+  background: var(--color-panel) !important;
   border: 1px solid rgba(148, 163, 184, 0.22) !important;
   border-radius: 12px !important;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48) !important;
+  box-shadow: 0 6px 18px rgba(4, 18, 40, 0.4) !important;
 }
 
 .react-flow__controls-button {
-  background: #0e1520 !important;
+  background: var(--color-panel) !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
   color: #cbd5e1 !important;
   fill: #cbd5e1 !important;
@@ -109,7 +149,7 @@
 }
 
 .react-flow__controls-button:hover {
-  background: #1a2434 !important;
+  background: var(--color-raised) !important;
   color: #f8fafc !important;
   fill: #f8fafc !important;
 }
@@ -122,7 +162,7 @@
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  background: #1c2738;
+  background: #2a5089;
   height: 6px;
   border-radius: 999px;
 }
@@ -133,9 +173,9 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: #38bdf8;
-  border: 2px solid #080c12;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  background: var(--color-chalk);
+  border: 2px solid #0b2445;
+  box-shadow: 0 0 0 2px rgba(255, 213, 74, 0.3);
   cursor: pointer;
 }
 
@@ -143,9 +183,9 @@ input[type="range"].studio-slider::-moz-range-thumb {
   width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: #38bdf8;
-  border: 2px solid #080c12;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  background: var(--color-chalk);
+  border: 2px solid #0b2445;
+  box-shadow: 0 0 0 2px rgba(255, 213, 74, 0.3);
   cursor: pointer;
 }
 
@@ -163,3 +203,55 @@ input[type="range"].studio-slider::-moz-range-thumb {
     animation: none !important;
   }
 }
+
+/* 부품 연결점: 보이는 점보다 넓은 터치 영역 */
+.react-flow__handle::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+/* 툴팁. 마우스와 키보드 초점에서만 뜬다(터치에서는 눌러서 여는 상세 창이 대신한다). */
+.tip {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.tip > [role="tooltip"] {
+  position: absolute;
+  left: 50%;
+  z-index: 60;
+  width: max-content;
+  max-width: 15rem;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: var(--color-paper);
+  padding: 7px 10px;
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 6px 18px rgba(4, 18, 40, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.tip[data-side="bottom"] > [role="tooltip"] { top: calc(100% + 8px); }
+.tip[data-side="top"] > [role="tooltip"] { bottom: calc(100% + 8px); }
+.tip[data-align="end"] > [role="tooltip"] { left: auto; right: 0; transform: none; }
+.tip[data-align="start"] > [role="tooltip"] { left: 0; transform: none; }
+@media (hover: hover) {
+  .tip:hover > [role="tooltip"] { opacity: 1; visibility: visible; transition: opacity 120ms 350ms, visibility 0s 350ms; }
+}
+.tip:has(:focus-visible) > [role="tooltip"] { opacity: 1; visibility: visible; }
+.tip:has([aria-expanded="true"]) > [role="tooltip"] { opacity: 0; visibility: hidden; }
+
+/* 바텀시트가 올라오는 움직임 */
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+}
+.sheet-enter { animation: sheet-up 180ms ease-out; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

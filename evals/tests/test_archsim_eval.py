@@ -776,3 +776,22 @@ def test_offline_eval_workflow_uploads_only_on_main_push_with_optional_token() -
     # Ensure secret is never echoed/printed in the workflow script.
     assert "echo \"${EVAL_INGEST_TOKEN}" not in content
     assert "echo $EVAL_INGEST_TOKEN" not in content
+
+
+def test_judge_candidate_retries_transient_5xx_but_not_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("evals.llm_judge.RETRY_DELAYS_SECONDS", (0.0, 0.0))
+
+    def run(first_code: int) -> tuple[bool, int]:
+        calls = 0
+
+        def opener(req: urllib.request.Request, timeout: float = 30.0) -> _FakeHTTPResponse:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise urllib.error.HTTPError(req.full_url, first_code, "x", hdrs={}, fp=io.BytesIO(b""))
+            return _FakeHTTPResponse(_gemini_envelope(json.dumps({"score": 0.9, "rationale": "Valid."})))
+
+        return judge_candidate("p", {}, {"ok": True}, api_key="k", opener=opener).ok, calls
+
+    assert run(503) == (True, 2)
+    assert run(429) == (False, 1)

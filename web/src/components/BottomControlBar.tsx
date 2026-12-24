@@ -1,17 +1,12 @@
 import type { Diagnosis } from '@shared/api/contracts';
 import type { ArchSpec, Workload } from '@shared/dsl';
-import type { SimResult } from '@shared/simulator';
-import { Sparkles, TrendingUp } from 'lucide-react';
-import {
-  DAU_LOG_MAX,
-  DAU_LOG_MIN,
-  dauToSlider,
-  formatDauKorean,
-  formatTps,
-  sliderToDau,
-} from '../lib/format';
+import { saturationDau, type SimResult } from '@shared/simulator';
+import { Sparkles } from 'lucide-react';
+import { DAU_LOG_MAX, DAU_LOG_MIN, dauToSlider, formatDauKorean, formatTps, sliderToDau } from '../lib/format';
 import type { ViewportMode } from '../lib/useViewport';
 import { KpiHud } from './KpiHud';
+import type { MetricId } from './MetricSheet';
+import { Tip } from './ui';
 
 interface BottomControlBarProps {
   viewportMode: ViewportMode;
@@ -22,134 +17,89 @@ interface BottomControlBarProps {
   harnessBusy: boolean;
   onChangeWorkload: (next: Workload) => void;
   onSelectNode: (nodeId: string) => void;
+  onOpenMetric: (id: MetricId) => void;
   onStartAiImprove: () => void;
 }
 
-export function BottomControlBar({
-  viewportMode,
-  spec,
-  workload,
-  simResult,
-  diagnoses,
-  harnessBusy,
-  onChangeWorkload,
-  onSelectNode,
-  onStartAiImprove,
-}: BottomControlBarProps) {
+export function BottomControlBar({ viewportMode, spec, workload, simResult, diagnoses, harnessBusy, onChangeWorkload, onSelectNode, onOpenMetric, onStartAiImprove }: BottomControlBarProps) {
   const issueCount = diagnoses.filter((d) => d.code !== 'HEALTHY').length;
-  const hasUrgentIssue =
-    issueCount > 0 ||
-    simResult.spofIds.length > 0 ||
-    simResult.maxUtilization >= 0.85 ||
-    !simResult.syncAlive;
-
+  const hasUrgentIssue = issueCount > 0 || simResult.spofIds.length > 0 || simResult.maxUtilization >= 0.85 || !simResult.syncAlive;
   const isDesktop = viewportMode === 'desktop';
-  const isTablet = viewportMode === 'tablet';
-  const isMobile = viewportMode === 'mobile';
 
-  const sliderBlock = (
-    <div className={`flex min-w-0 flex-col justify-center ${isMobile ? 'gap-0.5' : 'gap-1'} ${isDesktop ? 'w-[260px] xl:w-[310px] shrink-0' : 'flex-1'}`}>
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <label htmlFor="slider-dau" className="flex items-center gap-1 font-medium text-slate-300">
-          <TrendingUp className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
-          <span>트래픽</span>
+  const limit = saturationDau(workload, simResult);
+  const limitInRange = limit !== null && Math.log10(limit) > DAU_LOG_MIN && Math.log10(limit) < DAU_LOG_MAX;
+  const limitPct = limitInRange ? ((Math.log10(limit) - DAU_LOG_MIN) / (DAU_LOG_MAX - DAU_LOG_MIN)) * 100 : 0;
+  const limitNode = spec.nodes.find((n) => n.id === simResult.bottleneckId)?.label;
+  const over = simResult.maxUtilization >= 1;
+
+  const slider = (
+    <div className={`min-w-0 ${isDesktop ? 'w-[300px] shrink-0 xl:w-[360px]' : 'flex-1'}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor="slider-dau" className="truncate text-xs text-slate-300">
+          하루 사용자 <strong className="text-base font-bold tabular-nums text-slate-50">{formatDauKorean(workload.dau)}명</strong>
         </label>
-        <div className="flex items-center gap-1.5 tabular-nums">
-          <span className="font-bold text-sky-300">{formatDauKorean(workload.dau)} DAU</span>
-          <span className="text-slate-600">·</span>
-          <span data-testid="control-peak-tps" className="font-semibold text-slate-100">
-            {formatTps(simResult.peakTps)} TPS
+        <Tip text="가장 붐비는 순간 1초에 들어오는 요청 수입니다." side="top" align="end">
+          <span data-testid="control-peak-tps" className="whitespace-nowrap text-xs tabular-nums text-slate-300">
+            피크 {formatTps(simResult.peakTps)} TPS
           </span>
-        </div>
+        </Tip>
       </div>
-      <input
-        id="slider-dau"
-        data-testid="slider-dau"
-        type="range"
-        min={DAU_LOG_MIN}
-        max={DAU_LOG_MAX}
-        step={0.02}
-        value={dauToSlider(workload.dau)}
-        onChange={(e) => onChangeWorkload({ ...workload, dau: sliderToDau(Number(e.target.value)) })}
-        className="studio-slider w-full"
-      />
+      <div className="relative mt-1 h-6">
+        {limitInRange && <span aria-hidden="true" className="absolute top-0 h-6 w-0.5 rounded bg-pencil" style={{ left: `calc(${limitPct}% + ${10 - limitPct * 0.2}px)` }} />}
+        <input
+          id="slider-dau"
+          data-testid="slider-dau"
+          type="range"
+          min={DAU_LOG_MIN}
+          max={DAU_LOG_MAX}
+          step={0.02}
+          value={dauToSlider(workload.dau)}
+          aria-valuetext={`${formatDauKorean(workload.dau)}명`}
+          onChange={(e) => onChangeWorkload({ ...workload, dau: sliderToDau(Number(e.target.value)) })}
+          className="studio-slider absolute inset-x-0 top-[9px] w-full"
+        />
+      </div>
+      {limitInRange && (
+        <p data-testid="dau-limit" className={`truncate text-2xs ${over ? 'text-pencil' : 'text-slate-300'}`}>
+          {over ? '한계를 넘었습니다. ' : ''}
+          {formatDauKorean(Math.floor(limit))}명부터 {limitNode} 포화
+        </p>
+      )}
     </div>
   );
 
-  const ctaButton = (
+  const cta = (
     <button
       type="button"
       data-testid="ai-improve-cta"
       data-emphasized={hasUrgentIssue ? 'true' : 'false'}
       onClick={onStartAiImprove}
       disabled={harnessBusy}
-      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
-        isMobile ? 'min-h-[42px] w-full' : 'min-h-[44px]'
-      } ${
-        hasUrgentIssue
-          ? 'border border-emerald-300/60 bg-emerald-400 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.28)] hover:bg-emerald-300'
-          : 'border border-emerald-500/45 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/28'
+      className={`inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold disabled:opacity-60 ${
+        hasUrgentIssue ? 'bg-chalk text-ink hover:bg-chalk-soft' : 'border border-slate-600 text-slate-100 hover:bg-raised'
       }`}
     >
       <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="whitespace-nowrap">AI 자동 개선</span>
-      {hasUrgentIssue && (
-        <span className="rounded-md bg-slate-950/20 px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums">
-          {issueCount > 0 ? `${issueCount}건 감지` : '개선 권장'}
-        </span>
-      )}
+      <span className="whitespace-nowrap">AI 자동 개선{hasUrgentIssue && issueCount > 0 ? ` (${issueCount})` : ''}</span>
     </button>
   );
+  const kpis = <KpiHud spec={spec} simResult={simResult} viewportMode={viewportMode} onSelectNode={onSelectNode} onOpenMetric={onOpenMetric} />;
 
   return (
-    <footer
-      aria-label="시뮬레이션 컨트롤 바"
-      data-testid="bottom-control-bar"
-      className="z-20 shrink-0 border-t border-slate-800/90 bg-[#0c121b] safe-pb"
-    >
-      {/* Desktop (>= 1024px): Single crisp row */}
-      {isDesktop && (
-        <div className="flex items-center gap-3 px-3.5 py-2">
-          {sliderBlock}
-          <div className="min-w-0 flex-1">
-            <KpiHud
-              spec={spec}
-              simResult={simResult}
-              viewportMode="desktop"
-              onSelectNode={onSelectNode}
-            />
-          </div>
-          {ctaButton}
+    <footer aria-label="트래픽과 지표" data-testid="bottom-control-bar" className="z-20 shrink-0 border-t border-slate-800 bg-chrome safe-pb">
+      {isDesktop ? (
+        <div className="flex items-center gap-4 px-4 py-2">
+          {slider}
+          <div className="min-w-0 flex-1">{kpis}</div>
+          {cta}
         </div>
-      )}
-
-      {/* Tablet (768~1023px): Single-row compact KPI chips + Slider & 44px CTA */}
-      {isTablet && (
+      ) : (
         <div className="flex flex-col gap-2 px-3 py-2">
-          <KpiHud
-            spec={spec}
-            simResult={simResult}
-            viewportMode="tablet"
-            onSelectNode={onSelectNode}
-          />
+          {kpis}
           <div className="flex items-center gap-3">
-            {sliderBlock}
-            {ctaButton}
+            {slider}
+            {cta}
           </div>
-        </div>
-      )}
-
-      {/* Mobile (< 768px): Compact Slider + 2x2 KPI grid + Full-width CTA */}
-      {isMobile && (
-        <div className="flex flex-col gap-1.5 px-2.5 py-1.5">
-          {sliderBlock}
-          <KpiHud
-            spec={spec}
-            simResult={simResult}
-            viewportMode="mobile"
-            onSelectNode={onSelectNode}
-          />
-          {ctaButton}
         </div>
       )}
     </footer>
