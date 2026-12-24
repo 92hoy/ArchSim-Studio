@@ -4,8 +4,9 @@ import { type ArchSpec, parseArchitecture, type PresetId, PRESETS, type Workload
 import { buildExperiments, diagnose, type Experiment, simulate } from '@shared/simulator';
 import { ArrowLeftRight, BookOpen, Crosshair, Download, FileUp, FlaskConical, FolderOpen, GitFork, HelpCircle, Link2, Plug, Plus, Radio, Search, ShieldCheck, Shapes, Sparkles, Undo2, Wand2 } from 'lucide-react';
 import { AddNodeSheet } from './components/AddNodeSheet';
-import { ArchCanvas } from './components/ArchCanvas';
+import { ArchCanvas, type ArchCanvasHandle } from './components/ArchCanvas';
 import { BottomControlBar } from './components/BottomControlBar';
+import { CanvasToolbar } from './components/CanvasToolbar';
 import { CommandSheet } from './components/CommandSheet';
 import { EvalModal } from './components/EvalModal';
 import { ExperimentBar } from './components/ExperimentBar';
@@ -106,6 +107,7 @@ export function App({ memory: _memory }: { memory?: StudioMemory } = {}) {
   const [toast, setToast] = useState<string | null>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
   const topBarRef = useRef<TopBarHandle | null>(null);
+  const canvasRef = useRef<ArchCanvasHandle | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const [experiment, setExperiment] = useState<ActiveExperiment | null>(null);
@@ -549,23 +551,34 @@ export function App({ memory: _memory }: { memory?: StudioMemory } = {}) {
           aria-label="아키텍처 캔버스"
           className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
+          <div className="min-h-0 flex-1">
           <ArchCanvas
+            ref={canvasRef}
             spec={spec}
             simResult={simResult}
             positions={positions}
             layoutDirection={layoutDirection}
             selectedNodeId={selectedNodeId}
-            killedCount={killed.length}
             layoutVersion={layoutVersion}
             onSelectNode={handleSelectNode}
             onToggleKill={handleToggleKill}
-            onResetKilled={handleResetKilled}
             onUpdateNodePosition={handleUpdateNodePosition}
             onDirectionChange={handleDirectionChange}
             onConnectNodes={handleConnect}
-            onAddNode={() => setSheet('add')}
+          />
+          </div>
+          <CanvasToolbar
+            direction={layoutDirection}
+            killedCount={killed.length}
             canUndo={historySize > 0}
+            onAddNode={() => setSheet('add')}
+            onResetKilled={handleResetKilled}
             onUndo={handleUndo}
+            onRelayout={() => applySpecWithLayout(spec, false)}
+            onToggleDirection={() => handleDirectionChange(layoutDirection === 'LR' ? 'TB' : 'LR', true)}
+            onZoomIn={() => canvasRef.current?.zoomIn()}
+            onZoomOut={() => canvasRef.current?.zoomOut()}
+            onFit={() => canvasRef.current?.fit()}
           />
         </main>
 
