@@ -191,14 +191,14 @@ function ArchCanvasInner({
     if (!interactingRef.current) scene.reroute();
   }, [scene, spec, positions, layoutDirection]);
 
-  // 올린 부품, 키보드 초점, 고른 부품 순서로 이어진 것만 남긴다.
+  // 올린 부품, 키보드 초점 순서로 이어진 것만 남긴다.
   const hoverRef = useRef<string | null>(null);
   const focusRef = useRef<string | null>(null);
   const syncFocus = useCallback(() => {
     if (interactingRef.current) return;
-    scene.focus(hoverRef.current ?? focusRef.current ?? latestRef.current.selectedNodeId);
+    scene.focus(hoverRef.current ?? focusRef.current);
   }, [scene]);
-  useEffect(syncFocus, [spec, selectedNodeId, syncFocus]);
+  useEffect(syncFocus, [spec, syncFocus]);
 
   const setHover = (id: string | null) => {
     if (id === hoverRef.current) return;

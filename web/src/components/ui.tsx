@@ -83,23 +83,23 @@ export function ActionRow({ action, role, onDone, highlighted }: { action: AppAc
   );
 }
 
-/** 넓은 화면에서는 가운데 창, 휴대폰에서는 바텀시트 */
-export function Sheet({ open, title, description, onClose, testId, width = 'max-w-xl', children, footer }: { open: boolean; title: string; description?: string; onClose: () => void; testId: string; width?: string; children: ReactNode; footer?: ReactNode }) {
+/** 넓은 화면에서는 가운데 창, 휴대폰에서는 바텀시트. `low`는 태블릿에서도 아래에 붙인다. */
+export function Sheet({ open, title, description, onClose, testId, width = 'max-w-xl', low = false, children, footer }: { open: boolean; title: string; description?: string; onClose: () => void; testId: string; width?: string; low?: boolean; children: ReactNode; footer?: ReactNode }) {
   const { containerRef, closeButtonRef } = useDialogA11y(open, onClose, true);
   const { sheetStyle, handleProps } = useSheetDrag(onClose);
   const titleId = useId();
   if (!open) return null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid={testId} className="fixed inset-0 z-50 flex items-end justify-center bg-bg/75 sm:items-center sm:p-5" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid={testId} className={`fixed inset-0 z-50 flex items-end justify-center bg-bg/75 ${low ? 'lg:items-center lg:p-5' : 'sm:items-center sm:p-5'}`} onClick={onClose}>
       <div
         ref={containerRef}
         tabIndex={-1}
         style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
-        className={`sheet-enter flex max-h-[88dvh] w-full ${width} flex-col overflow-hidden rounded-t-[14px] border border-line-strong bg-card shadow-2xl outline-none safe-pb sm:rounded-[10px]`}
+        className={`sheet-enter flex max-h-[88dvh] w-full ${low ? '' : width} flex-col overflow-hidden rounded-t-[14px] border border-line-strong bg-card shadow-2xl outline-none safe-pb ${low ? 'lg:rounded-[10px]' : 'sm:rounded-[10px]'}`}
       >
-        <div className="flex shrink-0 cursor-grab justify-center pb-1 pt-2.5 sm:hidden" {...handleProps}>
+        <div className={`flex shrink-0 cursor-grab justify-center pb-1 pt-2.5 ${low ? 'lg:hidden' : 'sm:hidden'}`} {...handleProps}>
           <span className="h-1.5 w-11 rounded-full bg-line-strong" aria-hidden="true" />
         </div>
         <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-1.5 sm:px-5 sm:pt-4">

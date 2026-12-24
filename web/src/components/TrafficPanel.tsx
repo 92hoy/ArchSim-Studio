@@ -56,11 +56,9 @@ export function TrafficPanel({ spec, workload, simResult, onChangeWorkload }: Tr
       {limit === null ? (
         <p className="text-2xs text-bad-fg">요청을 처리할 수 없음</p>
       ) : (
-        inRange && (
-          <p data-testid="dau-limit" className={`text-2xs ${over ? 'text-bad-fg' : 'text-mute'}`}>
-            {formatPeople(limit)}부터 {limitNode} 포화
-          </p>
-        )
+        <p data-testid="dau-limit" className={`text-2xs ${over ? 'text-bad-fg' : 'text-mute'}`}>
+          {formatPeople(limit)}부터 {limitNode} 포화
+        </p>
       )}
 
       <button

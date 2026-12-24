@@ -253,9 +253,9 @@ export function EvalTrustPanel() {
 
       {/* Trust Architecture Principles */}
       <section aria-labelledby="trust-principles-heading" className="space-y-2 border-t border-line pt-3.5">
-        <h4 id="trust-principles-heading" className="text-xs font-semibold text-mute">
+        <h3 id="trust-principles-heading" className="text-xs font-semibold text-mute">
           틀린 답을 막는 장치
-        </h4>
+        </h3>
 
         <div className="rounded-lg border border-line bg-btn p-3 text-xs">
           <div className="flex items-center gap-2 font-semibold text-warn-fg">

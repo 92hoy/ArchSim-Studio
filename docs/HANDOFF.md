@@ -15,7 +15,7 @@ Wave 0~2 완료. 라이브: https://archsim-studio.hoy9209.workers.dev · MCP: `
 | 디자인 개편과 대문 | 대문 `/`, 스튜디오 `/studio`, 역할별 다섯 칸, 메뉴 줄과 고정 패널 | [design-landing](dev-log/design-landing.md) |
 
 - 에이전트 폴백 없음. `codex`는 미설치라 WT-C를 `antigravity`가 맡았다.
-- 최종 검증: typecheck, vitest 215, build 통과. pytest 24과 offline-mock 게이트 28/28은 `Offline Eval` 워크플로에서 통과.
+- 최종 검증: typecheck, vitest 218, build 통과. pytest 24과 offline-mock 게이트 28/28은 `Offline Eval` 워크플로에서 통과.
 - 라이브 확인: health, MCP initialize·tools/list·tools/call, D1 기록, 교차 출처 차단, 키 부재 시 503·FAILED_SAFE, 브라우저 Kill 동작.
 - 실제 AI 확인(2026-12-23): `/api/generate` 성공, 하네스 `AWAITING_APPROVAL` → 승인 → `VERIFIED`(가용성 99.49% → 99.99%, SPOF 1 → 0), 승인 토큰 재사용 409.
 

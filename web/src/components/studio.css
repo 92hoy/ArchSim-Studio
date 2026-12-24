@@ -22,7 +22,7 @@
 .rail-item[data-tone="krr"]:hover { color: var(--color-krr-fg); }
 
 /* 펼침 메뉴 */
-.studio-fly { position: absolute; left: 84px; top: 64px; z-index: 40; width: 320px; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--color-line-strong); border-radius: 10px; background: var(--color-card); box-shadow: 0 20px 50px rgb(0 0 0 / 0.75); outline: none; }
+.studio-fly { position: absolute; left: 84px; top: 64px; z-index: 40; width: 320px; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--color-line-strong); border-radius: 10px; background: var(--color-card); box-shadow: 0 20px 50px var(--color-shade); outline: none; }
 .studio-fly[data-wide="true"] { width: 380px; }
 .fly-row { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 52px; border-radius: 7px; padding: 7px 8px; text-align: left; text-decoration: none; }
 .fly-row:hover, .fly-row:focus-visible { background: var(--color-btn-hover); }

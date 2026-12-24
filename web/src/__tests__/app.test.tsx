@@ -964,4 +964,41 @@ describe('스튜디오 틀', () => {
     expect(screen.getByTestId('experiment-improve')).toBeTruthy();
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
   });
+
+  it('shows the short-prompt error inside the sheet on narrow screens', async () => {
+    const user = userEvent.setup();
+    setViewportWidth(390);
+    render(<App />);
+    await user.click(screen.getByTestId('open-nl-popover'));
+    await user.type(screen.getByLabelText('만들 서비스 설명'), '짧음');
+    await user.click(screen.getByTestId('generate-submit'));
+    expect(screen.getByTestId('prompt-sheet').contains(screen.getByTestId('generate-error'))).toBe(true);
+    expect(screen.getAllByTestId('generate-error')).toHaveLength(1);
+  });
+
+  it('announces the highlighted search result', async () => {
+    const user = userEvent.setup();
+    setViewportWidth(1440);
+    render(<App />);
+    await user.keyboard('{Control>}k{/Control}');
+    const input = screen.getByRole('combobox');
+    await user.keyboard('{ArrowDown}');
+    const picked = screen.getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true');
+    expect(picked).toHaveLength(1);
+    expect(input.getAttribute('aria-activedescendant')).toBe(picked[0]?.id);
+  });
+
+  it('leaves the AI panel when another design is opened', async () => {
+    const user = userEvent.setup();
+    setViewportWidth(1440);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'x' } }), { status: 500 })));
+    render(<App />);
+    await user.click(screen.getByTestId('ai-improve-cta'));
+    const panel = () => screen.queryByRole('region', { name: 'AI 자동 개선' });
+    await waitFor(() => expect(panel()).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    await user.click(screen.getByTestId('design-menu-trigger'));
+    await user.click(screen.getByRole('button', { name: /실시간 채팅/ }));
+    expect(panel()).toBeNull();
+  });
 });

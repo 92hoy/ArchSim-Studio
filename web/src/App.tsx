@@ -150,6 +150,13 @@ export function App({ memory }: { memory?: StudioMemory } = {}) {
   }, []);
   const still = useCallback(() => setMotion((m) => (m.delays === NO_WAVE && !m.tween ? m : { delays: NO_WAVE, tween: false })), []);
 
+  // 번짐이 끝나면 지연을 지운다. 남겨 두면 그 뒤의 마우스 반응까지 늦어진다.
+  useEffect(() => {
+    if (motion.delays === NO_WAVE) return;
+    const t = window.setTimeout(() => setMotion((m) => (m === motion ? { ...m, delays: NO_WAVE } : m)), Math.max(0, ...Object.values(motion.delays)) + 600);
+    return () => window.clearTimeout(t);
+  }, [motion]);
+
   // First-entry guide banner (persisted safely in localStorage)
   const [guideVisible, setGuideVisible] = useState<boolean>(
     () => safeStorageGet(GUIDE_BANNER_STORAGE_KEY) !== '1',
@@ -168,6 +175,7 @@ export function App({ memory }: { memory?: StudioMemory } = {}) {
   const closeFly = useCallback(() => setFly(null), []);
   const openSheet = useCallback((id: OpenSheet) => {
     setFly(null);
+    setMetric(null);
     setSheet(id);
   }, []);
   const toggleFly = useCallback((id: FlyId) => setFly((now) => (now === id ? null : id)), []);
@@ -300,9 +308,14 @@ export function App({ memory }: { memory?: StudioMemory } = {}) {
       placeSpec(next, 'relayout');
       setKilled(nextKilled);
       setSelectedNodeId(null);
+      // 처리 중인 AI 요청이 있으면 그 결과(이전 설계도의 것이라는 안내)를 볼 수 있게 남긴다.
+      if (pendingHarnessAction === null) {
+        setDrawerTab('inspector');
+        setDrawerOpen(false);
+      }
       still();
     },
-    [placeSpec, still],
+    [placeSpec, still, pendingHarnessAction],
   );
 
   const handleDismissGuide = useCallback(() => {
@@ -477,6 +490,7 @@ export function App({ memory }: { memory?: StudioMemory } = {}) {
       if (key === 'k') {
         e.preventDefault();
         setFly(null);
+        setMetric(null);
         setSheet((v) => (v === 'command' ? null : 'command'));
       } else if (key === 'z' && !(e.target as HTMLElement | null)?.closest?.('input:not([type="range"]), textarea, [aria-modal="true"]')) {
         e.preventDefault();
@@ -725,6 +739,7 @@ export function App({ memory }: { memory?: StudioMemory } = {}) {
 
   return (
     <div className="studio" data-wide={wide}>
+      <h1 className="sr-only">ArchSim Studio 스튜디오</h1>
       <TopBar
         ref={topBarRef}
         viewportMode={viewportMode}

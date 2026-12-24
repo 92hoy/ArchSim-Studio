@@ -53,11 +53,12 @@ function describeOp(op: PatchOp, base: ArchSpec, ops: readonly PatchOp[]): { kin
   }
 }
 
+const NOTICE_TITLE = { ok: 'text-ok-fg', warn: 'text-warn-fg', bad: 'text-bad-fg', 'line-strong': 'text-fg' };
 function Notice({ tone, title, testId, alert = false, children }: { tone: 'ok' | 'warn' | 'bad' | 'line-strong'; title: string; testId: string; alert?: boolean; children: ReactNode }) {
   const look = { ok: 'border-ok/60 bg-ok/10', warn: 'border-warn/60 bg-warn/10', bad: 'border-bad/60 bg-bad/10', 'line-strong': 'border-line-strong bg-card' }[tone];
   return (
     <div role={alert ? 'alert' : 'status'} data-testid={testId} className={`rounded-[7px] border p-3 text-xs ${look}`}>
-      <p className={`text-sm font-semibold ${tone === 'line-strong' ? 'text-fg' : `text-${tone}-fg`}`}>{title}</p>
+      <p className={`text-sm font-semibold ${NOTICE_TITLE[tone]}`}>{title}</p>
       <div className="mt-0.5 text-fg/85">{children}</div>
     </div>
   );

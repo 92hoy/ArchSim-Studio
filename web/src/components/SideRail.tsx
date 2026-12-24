@@ -53,7 +53,10 @@ export function SideRail({ horizontal, open, howOpen, onOpen, onOpenHow }: SideR
       ))}
       {!horizontal && krr}
       {!horizontal && <span className="flex-1" />}
-      <button type="button" data-testid="open-how" data-action="how" aria-haspopup="dialog" aria-expanded={howOpen} onClick={onOpenHow} className="rail-item">
+      <button type="button" data-testid="open-how" data-action="how" aria-haspopup="dialog" aria-expanded={howOpen} onClick={(e) => {
+          e.currentTarget.focus({ preventScroll: true });
+          onOpenHow();
+        }} className="rail-item">
         <CircleQuestionMark aria-hidden="true" />
         작동 원리
       </button>

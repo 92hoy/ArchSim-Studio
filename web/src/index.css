@@ -35,6 +35,9 @@
   --color-lane-svc: #6fb0ff;
   --color-lane-store: #4cc4b0;
   --color-lane-async: #b0a3ff;
+  --color-shade: rgb(0 0 0 / 0.7);
+  --color-card-bad: #2a191b;
+  --color-card-bad-head: #3b1d1f;
   --color-krr: #eda765;
   --color-krr-fg: #ffc58d;
 
@@ -167,8 +170,8 @@
 .node-card[data-status="warm"] { border-color: var(--color-warn); }
 .node-card[data-status="warm"] :is(.node-led, .node-meter i[data-on]) { background: var(--color-warn); }
 .node-card[data-status="warm"] .node-value { color: var(--color-warn-fg); }
-.node-card:is([data-status="hot"], [data-status="down"]) { border-color: var(--color-bad); background: #2a191b; }
-.node-card:is([data-status="hot"], [data-status="down"]) .node-head { background: #3b1d1f; }
+.node-card:is([data-status="hot"], [data-status="down"]) { border-color: var(--color-bad); background: var(--color-card-bad); }
+.node-card:is([data-status="hot"], [data-status="down"]) .node-head { background: var(--color-card-bad-head); }
 .node-card:is([data-status="hot"], [data-status="down"]) .node-value { color: var(--color-bad-fg); }
 .node-card:is([data-status="hot"], [data-status="down"]) .node-led { background: var(--color-bad); animation: led 1.5s ease-in-out infinite; }
 .node-card[data-status="hot"] .node-meter i[data-on] { background: var(--color-bad); }

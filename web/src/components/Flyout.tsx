@@ -18,7 +18,7 @@ interface FlyoutProps {
 export function Flyout({ asSheet, ...props }: FlyoutProps) {
   if (!asSheet) return <Popover {...props} />;
   return (
-    <Sheet open title={props.title} onClose={props.onClose} testId={props.testId}>
+    <Sheet open low title={props.title} onClose={props.onClose} testId={props.testId}>
       {props.children}
     </Sheet>
   );

@@ -74,6 +74,29 @@ export function TopBar({ ref, viewportMode, title, designOpen, onOpenDesign, onG
     </form>
   );
 
+  const inSheet = !isDesktop && promptOpen;
+  const errorNote = genError && (
+    <div role="alert" data-testid="generate-error" className={`${popover} flex items-start gap-2.5 border-bad`}>
+      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-bad-fg" aria-hidden="true" />
+      <div className="min-w-0 flex-1 text-sm">
+        <strong>{genError.title}</strong>
+        <p className="mt-0.5 text-xs text-mute">{genError.detail}</p>
+        {genError.issues.length > 0 && (
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-2xs">
+            {genError.issues.map((iss, idx) => (
+              <li key={`${iss.code}-${idx}`}>
+                [{iss.code}] {iss.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <button type="button" aria-label="오류 알림 닫기" onClick={() => setGenError(null)} className={closeButton}>
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+
   return (
     <header data-testid="top-bar" className="relative z-30 border-b border-line bg-rail safe-pt">
       <div className="flex h-[55px] min-w-0 items-center gap-2.5 px-3 lg:pl-4">
@@ -116,15 +139,16 @@ export function TopBar({ ref, viewportMode, title, designOpen, onOpenDesign, onG
               </Tip>
             </>
           ) : (
-            <Button icon={Sparkles} size={viewportMode === 'mobile' ? 'icon' : 'md'} aria-label="말로 설계도 그리기" onClick={() => setPromptOpen(true)} data-testid="open-nl-popover">
+            <Button icon={Sparkles} size={viewportMode === 'mobile' ? 'icon' : 'md'} aria-label={viewportMode === 'mobile' ? '말로 설계도 그리기' : undefined} onClick={() => setPromptOpen(true)} data-testid="open-nl-popover">
               {viewportMode === 'tablet' && '말로 그리기'}
             </Button>
           )}
         </div>
       </div>
 
-      <Sheet open={!isDesktop && promptOpen} title="말로 설계도 그리기" description="서비스와 규모를 적으면 AI가 구조를 그리고, 숫자는 계산 엔진이 채웁니다." onClose={() => setPromptOpen(false)} testId="prompt-sheet">
+      <Sheet open={inSheet} title="말로 설계도 그리기" description="서비스와 규모를 적으면 AI가 구조를 그리고, 숫자는 계산 엔진이 채웁니다." onClose={() => setPromptOpen(false)} testId="prompt-sheet">
         <div className="flex">{form}</div>
+        {errorNote && <div className="mt-3">{errorNote}</div>}
         <ul className="mt-3 space-y-1.5">
           {EXAMPLES.map((ex) => (
             <li key={ex}>
@@ -136,7 +160,7 @@ export function TopBar({ ref, viewportMode, title, designOpen, onOpenDesign, onG
         </ul>
       </Sheet>
 
-      {(genMeta || genError) && (
+      {(genMeta || genError) && !inSheet && (
         <div className="pointer-events-none absolute inset-x-3 top-full z-40 mt-2 flex justify-center">
           {genMeta && !genError && (
             <div role="status" data-testid="generate-meta" className={popover}>
@@ -169,27 +193,7 @@ export function TopBar({ ref, viewportMode, title, designOpen, onOpenDesign, onG
             </div>
           )}
 
-          {genError && (
-            <div role="alert" data-testid="generate-error" className={`${popover} flex items-start gap-2.5 border-bad`}>
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-bad-fg" aria-hidden="true" />
-              <div className="min-w-0 flex-1 text-sm">
-                <strong>{genError.title}</strong>
-                <p className="mt-0.5 text-xs text-mute">{genError.detail}</p>
-                {genError.issues.length > 0 && (
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-2xs">
-                    {genError.issues.map((iss, idx) => (
-                      <li key={`${iss.code}-${idx}`}>
-                        [{iss.code}] {iss.message}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <button type="button" aria-label="오류 알림 닫기" onClick={() => setGenError(null)} className={closeButton}>
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          )}
+          {errorNote}
         </div>
       )}
     </header>
