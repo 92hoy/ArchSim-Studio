@@ -15,12 +15,12 @@ Wave 0~2와 디자인 개편까지 `main`에 머지하고 배포했다(PR 1~8). 
 | 디자인 개편과 대문 | 대문 `/`, 스튜디오 `/studio`, 역할별 다섯 칸, 메뉴 줄과 고정 패널 | [design-landing](dev-log/design-landing.md) |
 
 - 에이전트 폴백 없음. `codex`는 미설치라 WT-C를 `antigravity`가 맡았다.
-- 최종 검증(2026-12-28): typecheck, vitest 223, build, pytest 24, offline-mock 게이트 28/28 통과. `ci`, `Offline Eval`, `deploy` 워크플로도 성공.
+- 최종 검증(2026-12-28): typecheck, vitest 224, build, pytest 24, offline-mock 게이트 28/28 통과. `ci`, `Offline Eval`, `deploy` 워크플로도 성공.
 - 라이브 확인: health, MCP initialize·tools/list·tools/call, D1 기록, 교차 출처 차단, 키 부재 시 503·FAILED_SAFE, 브라우저 Kill 동작.
 - 실제 AI 확인(2026-12-23): `/api/generate` 성공, 하네스 `AWAITING_APPROVAL` → 승인 → `VERIFIED`(가용성 99.49% → 99.99%, SPOF 1 → 0), 승인 토큰 재사용 409.
 - 새 화면에서 실제 AI 확인(2026-12-24): AI 자동 개선을 승인해 `VERIFIED`(가용성 99.49% → 99.98%, SPOF 1 → 0). 개선안이 나오기까지 56초 걸렸고, 바로 전 시도는 60초 안에 나오지 않았다.
 - 시드 표본(`setup-ai` 로그, 2026-12-23 2회): 4건 모두 `통과`, 유사도 0.715~0.858.
-- AI 응답 지연 해결(2026-12-28): `gemini-helium`이 60초를 넘겨 말로 그리기와 AI 자동 개선이 5번 모두 실패했다. 이제 기본 모델이 15초 안에 답하지 않거나 5xx, 429면 `gemini-3.5-flash-lite`(무료)로 넘긴다. 대기 시간이 25초이던 첫 배포에서 말로 그리기 2건이 30초, 32초에 성공했고, AI 자동 개선도 29초에 제안이 나와 승인 뒤 `VERIFIED`가 됐다. 예비 모델로 넘어가면 Worker 로그에 `gemini_fallback`이 남는다.
+- AI 응답 지연 해결(2026-12-28): `gemini-helium`이 60초를 넘겨 말로 그리기 3번과 AI 자동 개선 1번이 모두 실패했다. 이제 기본 모델이 15초 안에 답하지 않거나 5xx, 429면 `gemini-3.5-flash-lite`(무료)로 넘긴다. 대기 시간이 25초이던 첫 배포에서 말로 그리기 2건이 30초, 32초에 성공했고, AI 자동 개선도 29초에 제안이 나와 승인 뒤 `VERIFIED`가 됐다. 예비 모델로 넘어가면 Worker 로그에 `gemini_fallback`이 남는다.
 
 ## 알려진 문제
 - 화면의 AI 평가 결과는 비어 있다. 저장소 시크릿 `EVAL_INGEST_TOKEN`이 없어 `Offline Eval`이 업로드를 건너뛴다(`/api/eval`의 `latest`가 `null`).
@@ -30,7 +30,7 @@ Wave 0~2와 디자인 개편까지 `main`에 머지하고 배포했다(PR 1~8). 
 - 보류: 승인 토큰 만료 시간(스펙에 없음), F-11의 `ZodError` 변환·슬라이더 범위 중복, F-12의 EvalReport strict화, F-13 중 보조 문서.
 
 ## 미검증
-- `Offline Eval` 수동 실행의 `Live Gemini Eval` 작업이 실패했다(`591df2a`). 생성 10건이 모두 결과 없이 `SCHEMA_ERROR`가 됐고 5분 2초에 끝나, 일괄 제한 300초 초과로 추정하고 1200초로 늘렸다. 2026-12-28까지 다시 실행하지 않았다. Gemini 503은 간헐적으로 발생하며 `worker/gemini.ts`는 5xx만 최대 2회 재시도한다.
+- `Offline Eval` 수동 실행의 `Live Gemini Eval` 작업이 실패했다(`591df2a`). 생성 10건이 모두 결과 없이 `SCHEMA_ERROR`가 됐고 5분 2초에 끝나, 일괄 제한 300초 초과로 추정하고 1200초로 늘렸다. 2026-12-28까지 다시 실행하지 않았다. Gemini 503은 간헐적으로 발생하며 예비 모델 호출에서만 5xx를 최대 2회 재시도한다.
 - 예비 모델이 만든 구조의 품질. 라이브 2건이 구조 규칙을 통과한 것만 확인했다.
 - 0.65 임계값은 라이브 생성 3건과 하네스 3건, 시드 표본 4건으로만 확인했다.
 - 실제 iPhone, iPad Safari에서의 드래그와 새 화면.
