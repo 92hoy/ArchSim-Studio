@@ -53,6 +53,7 @@ export async function handle(raw: unknown): Promise<unknown> {
       ok: true,
       evalGates: EVAL_GATES,
       generationModel: GEMINI.generationModel,
+      fallbackModel: GEMINI.fallbackModel,
       apiRevision: GEMINI.apiRevision,
       thinkingLevel: GEMINI.thinkingLevel,
       maxOutputTokens: GEMINI.maxOutputTokens,
