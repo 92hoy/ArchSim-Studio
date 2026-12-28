@@ -5,6 +5,7 @@ import type { Env } from './env';
 import app from './index';
 import { toModelSchema } from './model-schema';
 import { BAD_PATCH, fakeCaches, fakeD1, fakeKv, fakeVectorize, GOOD_PATCH } from './testing/fakes';
+import { GEMINI } from './gemini';
 import { fakeGemini } from './testing/fake-gemini';
 
 const { spec, workload } = PRESETS['commerce-500k'];
@@ -121,7 +122,7 @@ describe('POST /api/generate', () => {
     expect(bad.kv.calls.puts).toBe(0);
   });
   it('429는 캐시가 있으면 캐시, 없으면 RATE_LIMITED', async () => {
-    const { env, kv, gemini } = setup(429);
+    const { env, kv, gemini } = setup(429, 429);
     await expectError(await call(env, '/api/generate', { prompt }), 429, 'RATE_LIMITED');
     expect(kv.calls.puts).toBe(0);
     // 429를 받는 사이 다른 요청이 KV를 채운 경우
@@ -132,18 +133,26 @@ describe('POST /api/generate', () => {
     });
     expect(await (await call(env, '/api/generate', { prompt })).json()).toMatchObject({ cache: 'L2' });
   });
-  it('일시적 5xx는 재시도해 성공하고 429는 재시도하지 않는다', async () => {
-    for (const [status, expected, calls] of [[503, 200, 2], [429, 429, 1]] as const) {
-      const { gemini, env } = setup(spec);
-      let generations = 0;
-      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-        if (!url.endsWith('/interactions')) return gemini.fetch(url, init);
-        generations += 1;
-        return generations === 1 ? new Response(null, { status }) : gemini.fetch(url, init);
-      });
-      expect((await call(env, '/api/generate', { prompt })).status).toBe(expected);
-      expect(generations).toBe(calls);
-    }
+  it.each([
+    ['시간 초과', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
+    ['과부하 503', async () => new Response(null, { status: 503 })],
+    ['한도 초과 429', async () => new Response(null, { status: 429 })],
+  ])('기본 모델이 %s면 예비 모델로 한 번 더 만든다', async (_name, fail) => {
+    const { gemini, env } = setup(spec);
+    const models: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('/interactions')) return gemini.fetch(url, init);
+      const { model } = JSON.parse(String(init.body)) as { model: string };
+      models.push(model);
+      return model === GEMINI.generationModel ? fail() : gemini.fetch(url, init);
+    });
+    expect((await call(env, '/api/generate', { prompt })).status).toBe(200);
+    expect(models).toEqual([GEMINI.generationModel, GEMINI.fallbackModel]);
+  });
+  it('예비 모델의 일시적 5xx는 재시도한다', async () => {
+    const { gemini, env } = setup(503, 503, spec);
+    expect((await call(env, '/api/generate', { prompt })).status).toBe(200);
+    expect(gemini.generations()).toHaveLength(3);
   });
   it('키가 없거나 상류 오류면 503이며 상류 본문을 노출하지 않는다', async () => {
     const { env } = setup(500);
@@ -273,7 +282,7 @@ describe('/api/harness (D1)', () => {
     expect(await (await call({ ...env, ...override }, '/api/harness/start', { spec, workload })).json()).toMatchObject({ run: { state: 'FAILED_SAFE', patch: null }, approvalToken: null });
   });
   it('Gemini 429면 한도 초과를 이유로 남긴다', async () => {
-    const { run } = await setup(429).start();
+    const { run } = await setup(429, 429).start();
     expect(run).toMatchObject({ state: 'FAILED_SAFE', failureReason: expect.stringContaining('무료 사용 한도') });
   });
 });

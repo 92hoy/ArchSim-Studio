@@ -167,7 +167,8 @@ def _format_summary(
         gen_model = bridge_meta.get("generationModel", "unknown")
         pattern_count = bridge_meta.get("patternCount", 0)
         mode_note = (
-            f"Live Gemini evaluation: generator={gen_model} (production worker/prompts.ts + "
+            f"Live Gemini evaluation: generator={gen_model} "
+            f"(fallback={bridge_meta.get('fallbackModel', 'none')}; production worker/prompts.ts + "
             f"withSelfCorrection), judge={resolved_judge} (separate model), "
             f"judgeScore={report['judgeScore']}."
         )
