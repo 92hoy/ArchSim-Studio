@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { ArchNode } from '@shared/dsl';
 import type { NodeMetrics } from '@shared/simulator';
 import { nodeStatus } from '../lib/flow';
-import { MQ_ENGINE_LABELS, NODE_TYPE_LABELS } from '../lib/format';
+import { MQ_ENGINE_LABELS, NODE_TYPE_LABELS, TIER_LABELS } from '../lib/format';
 import { NODE_TONE } from '../lib/lanes';
 import { NodeTypeIcon } from './NodeTypeIcon';
 
@@ -14,7 +14,8 @@ export function nodeKindLabel(node: ArchNode): string {
   if (node.type === 'client') return '사용자';
   if (node.type === 'mq') return MQ_ENGINE_LABELS[node.meta.engine];
   const kind = NODE_TYPE_LABELS[node.type];
-  return kind === node.label ? '콘텐츠 전송' : kind;
+  if (kind !== node.label) return kind;
+  return node.type === 'cdn' ? '콘텐츠 전송' : `${TIER_LABELS[node.tier]} ${node.replicas}대`;
 }
 
 export function nodeValueLabel(node: ArchNode, m: NodeMetrics): string {

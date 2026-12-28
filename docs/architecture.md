@@ -9,7 +9,7 @@ Cloudflare Worker (Hono) ── harness/ ── mcp/ ── shared/{dsl,simulato
    ├─ Cache API(L1) → KV ARCHSIM_CACHE(L2)   Gemini 429 완충
    ├─ Vectorize archsim-patterns (768, cosine, <0.65 Fail-Closed)
    ├─ D1 archsim-db (snapshots, harness_runs, harness_step_logs, eval_runs)
-   └─ Gemini API Free Tier (Structured Output)
+   └─ Gemini API Free Tier (Structured Output, 기본 모델이 늦거나 막히면 예비 모델)
 GitHub Actions ── evals/ (Python) ── shared/cli.ts
 ```
 
