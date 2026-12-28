@@ -14,7 +14,7 @@ export const GEMINI = {
   thinkingLevel: 'low',
   maxOutputTokens: 16_384,
   // 기본 모델은 같은 요청에도 5초에서 60초 이상까지 걸렸다. 오래 기다리지 않고 예비 모델로 넘긴다.
-  generateTimeoutMs: 25_000,
+  generateTimeoutMs: 15_000,
   fallbackTimeoutMs: 45_000,
   embedTimeoutMs: 15_000,
   // 같은 모델에는 일시적 과부하(5xx)만 재시도한다. 429는 무료 한도를 더 소모하므로 재시도하지 않는다.
